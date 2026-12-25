@@ -45,7 +45,85 @@ export const weedingSchema = z.strictObject({
     .prefault({}),
 })
 
-export const recipeSchema = z.strictObject({
+/** Auto-layout of copies. While it is on, it replaces the grid and weeding lines. */
+export const nestSchema = z.strictObject({
+  enabled: z.boolean().default(false),
+  copies: z.int().min(1).max(500).default(1),
+  spacingMm: nonNegativeMm.max(500).default(3),
+  /** Pack by true outline, or by bounding box. */
+  method: z.enum(['contour', 'box']).default('contour'),
+  /** Let pieces turn in steps of 90 degrees. */
+  rotate: z.boolean().default(true),
+  /** Pack separate shapes one by one instead of keeping each copy together. */
+  separateParts: z.boolean().default(false),
+  /** Length of a loaded sheet, from the origin. Null means a continuous roll. */
+  sheetLengthMm: z.number().positive().max(100_000).nullable().default(null),
+})
+
+/** `p3` is the fourth path of the source artwork. `e2` is everything edit e2 made. */
+const objectId = z.string().regex(/^[pe]\d{1,6}$/, 'Use a path such as p0 or an edit such as e1')
+const editId = z.string().regex(/^e\d{1,6}$/, 'Use an edit name such as e1')
+const objectIds = z.array(objectId).max(10_000)
+
+/** One step applied on top of the source artwork, which itself never changes. */
+export const editSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('boolean'),
+    id: editId,
+    op: z.enum(['union', 'subtract', 'intersect']),
+    /** The first path is the base. The result replaces all of them. */
+    paths: objectIds.min(2),
+  }),
+  z.strictObject({
+    type: z.literal('outline'),
+    id: editId,
+    /** Empty means everything on the mat at this step. */
+    paths: objectIds.default([]),
+    /** Distance on the finished cut, whatever the artwork's scale. */
+    offsetMm: nonNegativeMm.max(100).default(2),
+    /** Keep the outlined paths as cuts of their own. */
+    keep: z.boolean().default(true),
+  }),
+  z.strictObject({
+    type: z.literal('shape'),
+    id: editId,
+    shape: z.enum(['ellipse', 'rect']),
+    /** Centre, measured from the middle of the source artwork as it reads upright. */
+    rightMm: mm.default(0),
+    upMm: mm.default(0),
+    widthMm: z.number().positive().max(10_000),
+    heightMm: z.number().positive().max(10_000),
+    cornerMm: nonNegativeMm.max(5000).default(0),
+  }),
+])
+
+/** The built-in layer that holds weeding boxes and lines. */
+export const WEED_LAYER = 'weeding'
+
+const slug = z.string().max(40).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use lowercase words joined by hyphens')
+
+export const layerSchema = z.strictObject({
+  id: slug.refine((id) => id !== WEED_LAYER, `"${WEED_LAYER}" is built in`),
+  name: z.string().min(1).max(60),
+  /** Paths on this layer. The first layer also takes every path not listed anywhere. */
+  paths: objectIds.default([]),
+})
+
+export const passSchema = z.strictObject({
+  id: slug,
+  name: z.string().min(1).max(60),
+  enabled: z.boolean().default(true),
+  /** Layers to cut, by id. */
+  layers: z.array(slug).max(20),
+  /** Flip this pass about the middle of the job, so it lines up on turned material. */
+  mirror: z.boolean().default(false),
+  /** Null uses the recipe's blade offset. */
+  bladeOffsetMm: z.number().min(0).max(5).nullable().default(null),
+  /** Reminder for the operator, such as force and speed. Never sent to the cutter. */
+  note: z.string().max(500).default(''),
+})
+
+const recipeShape = z.strictObject({
   schemaVersion: z.literal(1).default(1),
   name: z.string().min(1).max(200).default('Untitled job'),
   profileId: z.string().min(1).default('hpgl-31in-laser-usb'),
@@ -56,7 +134,10 @@ export const recipeSchema = z.strictObject({
     })
     .prefault({}),
   transform: transformSchema.prefault({}),
+  /** Applied in order to the source artwork, before layout. */
+  edits: z.array(editSchema).max(200).default([]),
   grid: gridSchema.prefault({}),
+  nest: nestSchema.prefault({}),
   weeding: weedingSchema.prefault({}),
   /**
    * Position of the job's top-left corner from the machine origin. The default
@@ -81,7 +162,45 @@ export const recipeSchema = z.strictObject({
       mergeToleranceMm: z.number().min(0).max(1).default(0.005),
     })
     .prefault({}),
+  layers: z
+    .array(layerSchema)
+    .min(1)
+    .max(16)
+    .default([{ id: 'artwork', name: 'Artwork', paths: [] }]),
+  /** Cut in order. Empty means one pass with every layer. */
+  passes: z.array(passSchema).max(16).default([]),
 })
+
+export const recipeSchema = recipeShape.superRefine((recipe, context) => {
+  const unique = (key: 'edits' | 'layers' | 'passes') => {
+    const seen = new Set<string>()
+    recipe[key].forEach(({ id }, i) => {
+      if (seen.has(id)) {
+        context.addIssue({ code: 'custom', path: [key, i, 'id'], message: `"${id}" is used twice` })
+      }
+      seen.add(id)
+    })
+  }
+  unique('edits')
+  unique('layers')
+  unique('passes')
+
+  const layers = new Set([WEED_LAYER, ...recipe.layers.map((layer) => layer.id)])
+  recipe.passes.forEach((pass, i) => {
+    pass.layers.forEach((id, k) => {
+      if (layers.has(id)) return
+      context.addIssue({
+        code: 'custom',
+        path: ['passes', i, 'layers', k],
+        message: `There is no layer "${id}"`,
+      })
+    })
+  })
+})
+
+/** Where the machine's zero point is, as seen by someone standing at its front. */
+export const CORNERS = ['front-right', 'front-left', 'back-right', 'back-left'] as const
+export type OriginCorner = (typeof CORNERS)[number]
 
 const flowControl = z.enum(['none', 'hardware'])
 
@@ -97,7 +216,8 @@ export const machineProfileSchema = z
       maxFeedMm: z.number().positive().nullable(),
     }),
     /**
-     * How layout space maps to machine axes. swapXY puts the feed on machine X
+     * How layout space maps to machine axes. Layout x runs across the roll and y
+     * along the feed, both away from the origin. swapXY puts the feed on machine X
      * and the carriage on machine Y. Inversions apply after the swap.
      */
     axes: z.strictObject({
@@ -106,8 +226,10 @@ export const machineProfileSchema = z
       invertY: z.boolean(),
     }),
     origin: z.strictObject({
-      alignment: z.enum(['laser', 'blade']),
-      /** Shift from the alignment pointer to the blade, in layout space. */
+      corner: z.enum(CORNERS),
+      /** What the operator lines up with the start point. */
+      alignment: z.enum(['laser', 'led', 'blade']),
+      /** Added to every position, to make up for the gap between pointer and blade. */
       offsetMm: z.strictObject({ x: mm, y: mm }),
     }),
     hpgl: z.strictObject({
@@ -143,6 +265,10 @@ export type CutRecipeInput = z.input<typeof recipeSchema>
 export type ArtworkTransform = z.output<typeof transformSchema>
 export type GridSettings = z.output<typeof gridSchema>
 export type WeedingSettings = z.output<typeof weedingSchema>
+export type NestSettings = z.output<typeof nestSchema>
+export type ArtworkEdit = z.output<typeof editSchema>
+export type CutLayer = z.output<typeof layerSchema>
+export type PassSettings = z.output<typeof passSchema>
 export type MachineProfile = z.output<typeof machineProfileSchema>
 
 export class ValidationError extends Error {
@@ -165,6 +291,11 @@ function parseWith<S extends z.ZodType>(schema: S, subject: string, value: unkno
       return path ? `${path}: ${issue.message}` : issue.message
     }),
   )
+}
+
+/** Copies the recipe asks for, from the grid or from auto-nesting. */
+export function copyCount(recipe: Pick<CutRecipe, 'grid' | 'nest'>): number {
+  return recipe.nest.enabled ? recipe.nest.copies : recipe.grid.columns * recipe.grid.rows
 }
 
 /** Validates a recipe and fills in defaults. Throws ValidationError. */

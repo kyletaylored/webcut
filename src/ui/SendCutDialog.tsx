@@ -1,5 +1,6 @@
-import { Alert, Button, Group, Modal, Stack, Table, Text } from '@mantine/core'
+import { Alert, Button, Group, Modal, Select, Stack, Table, Text } from '@mantine/core'
 import { IconAlertTriangle, IconDownload, IconPlugConnected, IconSend } from '@tabler/icons-react'
+import { useState } from 'react'
 import { downloadHpgl } from '../app/files'
 import { serial, useSerial } from '../app/serial'
 import { studio, transmitSeconds, useJob, useProfile, useProject, useStudio } from '../app/store'
@@ -17,9 +18,30 @@ export function SendCutDialog() {
   )
 }
 
+/** The pass sent last, so the dialog can offer the one after it. */
+let lastSent: { readonly project: string; readonly index: number } | null = null
+
+/** Moves on once a pass went out in full. A stopped one is offered again. */
+function suggestedPass(project: string, count: number): number {
+  if (!lastSent || lastSent.project !== project) return 0
+  const done = serial.store.get().transmission?.phase === 'complete'
+  const next = lastSent.index + (done ? 1 : 0)
+  return next < count ? next : 0
+}
+
+const ALL_PASSES = 'all'
+
 function SendCut() {
   const { recipe } = useProject()
-  const { output, report } = useJob()
+  const { output: whole, passes, report } = useJob()
+  const split = passes.length > 1
+  const [choice, setChoice] = useState(() => String(suggestedPass(recipe.name, passes.length)))
+  const index = split && choice !== ALL_PASSES ? Number(choice) : null
+  const pass = passes[split ? (index ?? -1) : 0] ?? null
+  // A pass that no longer exists must not turn into the whole job.
+  const output = index === null ? whole : (pass?.output ?? null)
+  // Turning the material over needs a stop between passes.
+  const mixed = new Set(passes.map(({ settings }) => settings.mirror)).size > 1
   const profile = useProfile()
   const settings = useStudio((s) => s.settings)
   const support = useSerial((s) => s.support)
@@ -31,7 +53,7 @@ function SendCut() {
 
   const rows: [string, string][] = [
     ['Paths', formatCount(output?.pathCount ?? 0)],
-    ['Size', bounds ? formatSize(bounds) : 'None'],
+    [split ? 'Size of all passes' : 'Size', bounds ? formatSize(bounds) : 'None'],
     [
       'Furthest point',
       bounds ? `X ${bounds.maxX.toFixed(1)}, Y ${bounds.maxY.toFixed(1)} mm` : 'None',
@@ -71,6 +93,36 @@ function SendCut() {
           {plural(warnings, 'warning')} in the Diagnostics tab.
         </Alert>
       )}
+      {split && (
+        <Select
+          label="Pass to cut"
+          description="Keep the origin where it is between passes, or they will not line up"
+          allowDeselect={false}
+          data={[
+            ...passes.map(({ settings }, i) => ({
+              value: String(i),
+              label: `${i + 1} of ${passes.length}: ${settings.name}`,
+            })),
+            ...(mixed ? [] : [{ value: ALL_PASSES, label: 'All passes without stopping' }]),
+          ]}
+          value={choice}
+          onChange={(value) => value && setChoice(value)}
+        />
+      )}
+      {pass && (pass.settings.note !== '' || mixed) && (
+        <Alert color="cyan" variant="light" title="Before this pass">
+          {mixed && (
+            <Text size="sm">
+              {pass.settings.mirror
+                ? 'This pass is mirrored, so it cuts from the back of the material.'
+                : 'This pass is not mirrored, so it cuts from the front of the material.'}
+            </Text>
+          )}
+          <Text size="sm" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+            {pass.settings.note}
+          </Text>
+        </Alert>
+      )}
       <Table variant="vertical" withTableBorder fz="sm">
         <Table.Tbody>
           {rows.map(([label, value]) => (
@@ -97,7 +149,7 @@ function SendCut() {
             leftSection={<IconDownload size={16} />}
             disabled={!output || output.pathCount === 0}
             onClick={() => {
-              downloadHpgl()
+              downloadHpgl({ pass: index ?? undefined })
               closeDialog()
             }}
           >
@@ -111,10 +163,12 @@ function SendCut() {
             {status === 'connected' ? (
               <Button
                 leftSection={<IconSend size={16} />}
-                disabled={errors > 0 || !output}
+                disabled={errors > 0 || !output || output.pathCount === 0}
                 onClick={() => {
                   if (!output) return
-                  void serial.send(recipe.name, output.hpgl, { chunkSizeBytes, interChunkDelayMs })
+                  const name = split && pass ? `${recipe.name}, ${pass.settings.name}` : recipe.name
+                  lastSent = { project: recipe.name, index: index ?? passes.length }
+                  void serial.send(name, output.hpgl, { chunkSizeBytes, interChunkDelayMs })
                   closeDialog()
                 }}
               >

@@ -26,17 +26,18 @@ describe('compileHpgl', () => {
   it.each([
     [withAxes(false, false, false), 'PU40,80;PD120,160;', true],
     [withAxes(true, false, true), 'PU80,31960;PD160,31880;', true],
-    [withAxes(true, true, true), 'PU80,31960;PD0,31880;', false],
-    [withAxes(false, false, true), 'PU40,80;PD120,0;', false],
+    [withAxes(true, true, true), 'PU160,31960;PD80,31880;', false],
+    [withAxes(false, false, true), 'PU40,160;PD120,80;', false],
   ])('applies axis rules %#', (profile, expected, mirrored) => {
     expect(moves(compileHpgl([open([1, 2], [3, 4])], profile).hpgl)).toBe(expected)
-    expect(axesMirrorOutput(profile.axes)).toBe(mirrored)
+    expect(axesMirrorOutput(profile.axes, 'front-right')).toBe(mirrored)
+    expect(axesMirrorOutput(profile.axes, 'front-left')).toBe(!mirrored)
   })
 
   it('applies the pointer offset', () => {
     const profile: MachineProfile = {
       ...defaultProfile,
-      origin: { alignment: 'laser', offsetMm: { x: 10, y: 1 } },
+      origin: { ...defaultProfile.origin, offsetMm: { x: 10, y: 1 } },
     }
     expect(moves(compileHpgl([open([0, 0], [1, 0])], profile).hpgl)).toBe('PU40,400;PD40,440;')
   })

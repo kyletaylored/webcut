@@ -20,14 +20,18 @@ import {
   IconCopy,
   IconDownload,
   IconExclamationCircle,
+  IconLink,
+  IconSettings,
 } from '@tabler/icons-react'
-import { useMemo, useState, type ReactNode } from 'react'
-import { downloadHpgl, downloadRecipe } from '../app/files'
+import { useMemo, useState } from 'react'
+import { downloadHpgl, downloadRecipe, shareProject } from '../app/files'
 import { useSerial } from '../app/serial'
 import {
+  chooseProfile,
   dispatch,
   editRecipe,
   studio,
+  toggleNest,
   transmitSeconds,
   updateSettings,
   useArtwork,
@@ -41,9 +45,12 @@ import type { DiagnosticCode } from '../core/diagnostics'
 import { computeBounds } from '../core/geometry'
 import { transformArtwork } from '../core/layout'
 import { MAX_REORDERED_PATHS } from '../core/project'
-import { builtInProfiles } from '../drivers/profiles'
-import { GridFields, MirrorSwitch, NumberField } from './fields'
+import { compileMarkedPasses } from '../drivers/hpgl'
+import { listProfiles } from '../drivers/profiles'
+import { EditTab } from './EditTab'
+import { GridFields, MirrorSwitch, NestFields, NumberField, Section } from './fields'
 import { formatBytes, formatCount, formatDuration, formatSize, plural } from './format'
+import { PassesTab } from './PassesTab'
 import { wrapDegrees } from './transformMath'
 
 export function InspectorDrawer() {
@@ -59,9 +66,11 @@ export function InspectorDrawer() {
       style={{ flexDirection: 'column' }}
       keepMounted={false}
     >
-      <Tabs.List grow>
+      <Tabs.List grow className="inspector-tabs">
         <Tabs.Tab value="job">Job</Tabs.Tab>
-        <Tabs.Tab value="recipe">Recipe / HPGL</Tabs.Tab>
+        <Tabs.Tab value="edit">Edit</Tabs.Tab>
+        <Tabs.Tab value="passes">Passes</Tabs.Tab>
+        <Tabs.Tab value="recipe">Recipe</Tabs.Tab>
         <Tabs.Tab
           value="diagnostics"
           rightSection={
@@ -80,6 +89,16 @@ export function InspectorDrawer() {
           <JobTab />
         </ScrollArea>
       </Tabs.Panel>
+      <Tabs.Panel value="edit" flex={1} mih={0}>
+        <ScrollArea h="100%" type="auto">
+          <EditTab />
+        </ScrollArea>
+      </Tabs.Panel>
+      <Tabs.Panel value="passes" flex={1} mih={0}>
+        <ScrollArea h="100%" type="auto">
+          <PassesTab />
+        </ScrollArea>
+      </Tabs.Panel>
       <Tabs.Panel value="recipe" flex={1} mih={0}>
         <RecipeTab />
       </Tabs.Panel>
@@ -92,22 +111,12 @@ export function InspectorDrawer() {
   )
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="inspector-section">
-      <Text component="h2" size="sm" fw={600} mb="xs">
-        {title}
-      </Text>
-      <Stack gap="xs">{children}</Stack>
-    </section>
-  )
-}
-
 function JobTab() {
   const { recipe, rollWidthMm } = useProject()
   const artwork = useArtwork()
   const profile = useProfile()
   const settings = useStudio((s) => s.settings)
+  const profiles = useStudio((s) => s.profiles)
   const connected = useSerial((s) => s.status !== 'disconnected')
   const { transform, placement, weeding, blade } = recipe
   const copySize = useMemo(
@@ -120,10 +129,18 @@ function JobTab() {
       <Section title="Machine">
         <Select
           label="Profile"
-          data={builtInProfiles.map((p) => ({ value: p.id, label: p.name }))}
+          data={listProfiles(profiles).map((p) => ({ value: p.id, label: p.name }))}
           value={profile.id}
-          onChange={(id) => id && id !== profile.id && dispatch({ type: 'set-profile', profileId: id })}
+          onChange={(id) => id && id !== profile.id && chooseProfile(id)}
         />
+        <Button
+          size="xs"
+          variant="default"
+          leftSection={<IconSettings size={16} />}
+          onClick={() => studio.set({ dialog: 'profiles' })}
+        >
+          Manage and calibrate
+        </Button>
         <NumberField
           label="Roll width (mm)"
           value={rollWidthMm}
@@ -182,7 +199,18 @@ function JobTab() {
       </Section>
 
       <Section title="Copies">
-        <GridFields />
+        <SegmentedControl
+          size="xs"
+          fullWidth
+          aria-label="How copies are arranged"
+          data={[
+            { value: 'grid', label: 'Grid' },
+            { value: 'nest', label: 'Auto-nest' },
+          ]}
+          value={recipe.nest.enabled ? 'nest' : 'grid'}
+          onChange={toggleNest}
+        />
+        {recipe.nest.enabled ? <NestFields /> : <GridFields />}
       </Section>
 
       <Section title="Weeding">
@@ -206,7 +234,7 @@ function JobTab() {
             label="Box around"
             data={[
               { value: 'job', label: 'Whole job' },
-              { value: 'copy', label: 'Each copy' },
+              { value: 'copy', label: recipe.nest.enabled ? 'Each piece' : 'Each copy' },
             ]}
             value={weeding.box.scope}
             disabled={!weeding.box.enabled}
@@ -219,6 +247,7 @@ function JobTab() {
           <Checkbox
             size="xs"
             label="Lines between rows"
+            disabled={recipe.nest.enabled}
             checked={weeding.lines.betweenRows}
             onChange={(event) =>
               editRecipe('weeding lines', {
@@ -229,6 +258,7 @@ function JobTab() {
           <Checkbox
             size="xs"
             label="Between columns"
+            disabled={recipe.nest.enabled}
             checked={weeding.lines.betweenColumns}
             onChange={(event) =>
               editRecipe('weeding lines', {
@@ -336,7 +366,19 @@ const MAX_PREVIEW_LINES = 1500
 function RecipeTab() {
   const [format, setFormat] = useState<'json' | 'hpgl'>('json')
   const { recipe } = useProject()
-  const { output } = useJob()
+  const profile = useProfile()
+  const { output: whole, passes } = useJob()
+  const [chosenPass, setChosenPass] = useState('all')
+  const [markers, setMarkers] = useState(false)
+  // Edits can remove the pass being shown.
+  const pass = passes.length > 1 ? passes.findIndex((p) => p.settings.id === chosenPass) : -1
+  const marked = markers && pass < 0 && passes.length > 1
+  const output = useMemo(() => {
+    if (pass >= 0) return passes[pass]!.output
+    if (!marked || !whole) return whole
+    const groups = passes.map(({ settings, toolpath }) => ({ name: settings.name, polylines: toolpath }))
+    return compileMarkedPasses(groups, profile)
+  }, [marked, pass, passes, profile, whole])
   const json = useMemo(() => JSON.stringify(recipe, null, 2), [recipe])
   const full = format === 'json' ? json : (output?.hpgl ?? '')
   const lines = useMemo(
@@ -374,11 +416,51 @@ function RecipeTab() {
             size="compact-sm"
             variant="default"
             leftSection={<IconDownload size={14} />}
-            onClick={format === 'json' ? downloadRecipe : downloadHpgl}
+            onClick={() =>
+              format === 'json'
+                ? downloadRecipe()
+                : downloadHpgl({ pass: pass >= 0 ? pass : undefined, markers: marked })
+            }
           >
             Download
           </Button>
         </Group>
+      </Group>
+      {format === 'hpgl' && passes.length > 1 && (
+        <Stack p="sm" gap="xs" style={{ borderBottom: '1px solid var(--line)' }}>
+          <Select
+            size="xs"
+            aria-label="Pass to show"
+            data={[
+              { value: 'all', label: 'All passes' },
+              ...passes.map(({ settings }, i) => ({ value: settings.id, label: `${i + 1}. ${settings.name}` })),
+            ]}
+            value={pass >= 0 ? chosenPass : 'all'}
+            onChange={(id) => setChosenPass(id ?? 'all')}
+          />
+          {pass < 0 && (
+            <Checkbox
+              size="xs"
+              label="Mark passes with comments"
+              description="For files only. Some cutters reject comments, so they are never sent."
+              checked={markers}
+              onChange={(event) => setMarkers(event.currentTarget.checked)}
+            />
+          )}
+        </Stack>
+      )}
+      <Group px="sm" py={6} justify="space-between" style={{ borderBottom: '1px solid var(--line)' }}>
+        <Text size="xs" c="dimmed">
+          Share the whole project
+        </Text>
+        <Button
+          size="compact-xs"
+          variant="subtle"
+          leftSection={<IconLink size={14} />}
+          onClick={() => void shareProject()}
+        >
+          Copy link
+        </Button>
       </Group>
       <ScrollArea flex={1} mih={0} type="auto">
         <pre className="code-view mono" aria-label={format === 'json' ? 'Cut recipe' : 'HPGL output'}>
@@ -403,6 +485,10 @@ const FINDING_TITLES: Record<DiagnosticCode, string> = {
   'open-path': 'Unclosed paths',
   'micro-segment': 'Very short segments',
   'mirrored-axes': 'Mirrored machine axes',
+  'nest-overflow': 'Pieces left out',
+  'uncut-layer': 'Layers not cut',
+  'empty-pass': 'Empty passes',
+  'mixed-mirror': 'Mixed mirroring',
 }
 
 const MAX_LISTED = 8
@@ -489,7 +575,7 @@ function DiagnosticsTab() {
         </Alert>
       )}
       {artwork.warnings.length > 0 && (
-        <Alert color="yellow" variant="light" icon={<IconAlertTriangle />} title="Import notes">
+        <Alert color="yellow" variant="light" icon={<IconAlertTriangle />} title="Artwork notes">
           {artwork.warnings.map((warning) => (
             <Text key={warning} size="xs">
               {warning}

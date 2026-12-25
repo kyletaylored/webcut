@@ -1,0 +1,265 @@
+{
+  "title": "Cutter profile",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "number",
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "language": {
+      "type": "string",
+      "const": "hpgl"
+    },
+    "media": {
+      "type": "object",
+      "properties": {
+        "cuttingWidthMm": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 10000
+        },
+        "maxFeedMm": {
+          "anyOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "cuttingWidthMm",
+        "maxFeedMm"
+      ],
+      "additionalProperties": false
+    },
+    "axes": {
+      "type": "object",
+      "properties": {
+        "swapXY": {
+          "type": "boolean"
+        },
+        "invertX": {
+          "type": "boolean"
+        },
+        "invertY": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "swapXY",
+        "invertX",
+        "invertY"
+      ],
+      "additionalProperties": false
+    },
+    "origin": {
+      "type": "object",
+      "properties": {
+        "corner": {
+          "type": "string",
+          "enum": [
+            "front-right",
+            "front-left",
+            "back-right",
+            "back-left"
+          ]
+        },
+        "alignment": {
+          "type": "string",
+          "enum": [
+            "laser",
+            "led",
+            "blade"
+          ]
+        },
+        "offsetMm": {
+          "type": "object",
+          "properties": {
+            "x": {
+              "type": "number",
+              "minimum": -100000,
+              "maximum": 100000
+            },
+            "y": {
+              "type": "number",
+              "minimum": -100000,
+              "maximum": 100000
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "corner",
+        "alignment",
+        "offsetMm"
+      ],
+      "additionalProperties": false
+    },
+    "hpgl": {
+      "type": "object",
+      "properties": {
+        "unitsPerMm": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1000
+        },
+        "maxPointsPerCommand": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        }
+      },
+      "required": [
+        "unitsPerMm",
+        "maxPointsPerCommand"
+      ],
+      "additionalProperties": false
+    },
+    "serial": {
+      "type": "object",
+      "properties": {
+        "baudRate": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "maximum": 9007199254740991
+        },
+        "supportedBaudRates": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "dataBits": {
+          "anyOf": [
+            {
+              "type": "number",
+              "const": 7
+            },
+            {
+              "type": "number",
+              "const": 8
+            }
+          ]
+        },
+        "stopBits": {
+          "anyOf": [
+            {
+              "type": "number",
+              "const": 1
+            },
+            {
+              "type": "number",
+              "const": 2
+            }
+          ]
+        },
+        "parity": {
+          "type": "string",
+          "enum": [
+            "none",
+            "even",
+            "odd"
+          ]
+        },
+        "flowControl": {
+          "type": "string",
+          "enum": [
+            "none",
+            "hardware"
+          ]
+        },
+        "supportedFlowControls": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "none",
+              "hardware"
+            ]
+          }
+        }
+      },
+      "required": [
+        "baudRate",
+        "supportedBaudRates",
+        "dataBits",
+        "stopBits",
+        "parity",
+        "flowControl",
+        "supportedFlowControls"
+      ],
+      "additionalProperties": false
+    },
+    "streaming": {
+      "type": "object",
+      "properties": {
+        "chunkSizeBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65536
+        },
+        "interChunkDelayMs": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 10000
+        }
+      },
+      "required": [
+        "chunkSizeBytes",
+        "interChunkDelayMs"
+      ],
+      "additionalProperties": false
+    },
+    "blade": {
+      "type": "object",
+      "properties": {
+        "offsetMm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 5
+        }
+      },
+      "required": [
+        "offsetMm"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "id",
+    "name",
+    "language",
+    "media",
+    "axes",
+    "origin",
+    "hpgl",
+    "serial",
+    "streaming",
+    "blade"
+  ],
+  "additionalProperties": false
+}

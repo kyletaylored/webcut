@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "hpgl-14in-led-portable",
+  "name": "14 in (360 mm) HPGL portable cutter, LED origin",
+  "language": "hpgl",
+  "media": { "cuttingWidthMm": 360, "maxFeedMm": null },
+  "axes": { "swapXY": true, "invertX": false, "invertY": false },
+  "origin": { "corner": "front-right", "alignment": "led", "offsetMm": { "x": 0, "y": 0 } },
+  "hpgl": { "unitsPerMm": 40, "maxPointsPerCommand": 16 },
+  "serial": {
+    "baudRate": 9600,
+    "supportedBaudRates": [4800, 9600, 19200, 38400, 57600, 115200],
+    "dataBits": 8,
+    "stopBits": 1,
+    "parity": "none",
+    "flowControl": "none",
+    "supportedFlowControls": ["none", "hardware"]
+  },
+  "streaming": { "chunkSizeBytes": 32, "interChunkDelayMs": 50 },
+  "blade": { "offsetMm": 0.25 }
+}

@@ -1,8 +1,9 @@
 /**
- * Maps the mat to the screen. The mat is seen from the front of the machine:
- * the origin is at the bottom right, x runs left and y runs up.
+ * Maps the mat to the screen. The mat is seen from the front of the machine, so
+ * the origin is in the corner of the screen that matches the machine's.
  */
 import type { Bounds, Point } from '../core/geometry'
+import type { OriginCorner } from '../core/recipe'
 import type { Timeline } from '../core/simulate'
 
 export interface View {
@@ -11,6 +12,15 @@ export interface View {
   /** Screen position of the machine origin. */
   readonly originX: number
   readonly originY: number
+  /** 1 when x runs right on screen, -1 when it runs left. */
+  readonly dirX: 1 | -1
+  /** 1 when y runs down on screen, -1 when it runs up. */
+  readonly dirY: 1 | -1
+}
+
+/** Which way the axes run on screen for an origin corner. */
+export function axisDirections(corner: OriginCorner): Pick<View, 'dirX' | 'dirY'> {
+  return { dirX: corner.endsWith('right') ? -1 : 1, dirY: corner.startsWith('front') ? -1 : 1 }
 }
 
 export const MIN_SCALE = 0.05
@@ -21,13 +31,13 @@ const MARGIN_PX = 28
 const FRONT_MARGIN_PX = 84
 
 export const toScreen = (view: View, p: Point): Point => ({
-  x: view.originX - p.x * view.scale,
-  y: view.originY - p.y * view.scale,
+  x: view.originX + view.dirX * p.x * view.scale,
+  y: view.originY + view.dirY * p.y * view.scale,
 })
 
 export const toMat = (view: View, p: Point): Point => ({
-  x: (view.originX - p.x) / view.scale,
-  y: (view.originY - p.y) / view.scale,
+  x: (view.dirX * (p.x - view.originX)) / view.scale,
+  y: (view.dirY * (p.y - view.originY)) / view.scale,
 })
 
 const clampScale = (scale: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale))
@@ -37,6 +47,7 @@ export function zoomAt(view: View, at: Point, factor: number): View {
   const scale = clampScale(view.scale * factor)
   const ratio = scale / view.scale
   return {
+    ...view,
     scale,
     originX: at.x + (view.originX - at.x) * ratio,
     originY: at.y + (view.originY - at.y) * ratio,
@@ -48,8 +59,14 @@ interface Size {
   readonly height: number
 }
 
-/** Shows the full roll width with the front edge near the bottom. */
-export function fitMat(size: Size, rollWidthMm: number, job: Bounds | null): View {
+/** Shows the full roll width, with the edge the feed starts from near its side of the screen. */
+export function fitMat(
+  size: Size,
+  rollWidthMm: number,
+  job: Bounds | null,
+  corner: OriginCorner = 'front-right',
+): View {
+  const { dirX, dirY } = axisDirections(corner)
   const width = Math.max(1, size.width - RULER_PX)
   const height = Math.max(1, size.height - RULER_PX)
   const depth = Math.max(rollWidthMm / 3, job ? job.maxY : 0)
@@ -61,12 +78,15 @@ export function fitMat(size: Size, rollWidthMm: number, job: Bounds | null): Vie
   )
   return {
     scale,
-    originX: (width + rollWidthMm * scale) / 2,
-    originY: height - FRONT_MARGIN_PX,
+    originX: (width - dirX * rollWidthMm * scale) / 2,
+    originY: dirY < 0 ? height - FRONT_MARGIN_PX : 2 * MARGIN_PX,
+    dirX,
+    dirY,
   }
 }
 
-export function fitJob(size: Size, job: Bounds): View {
+export function fitJob(size: Size, job: Bounds, corner: OriginCorner = 'front-right'): View {
+  const { dirX, dirY } = axisDirections(corner)
   const width = Math.max(1, size.width - RULER_PX)
   const height = Math.max(1, size.height - RULER_PX - FRONT_MARGIN_PX + MARGIN_PX)
   const scale = clampScale(
@@ -77,8 +97,10 @@ export function fitJob(size: Size, job: Bounds): View {
   )
   return {
     scale,
-    originX: width / 2 + ((job.minX + job.maxX) / 2) * scale,
-    originY: height / 2 + ((job.minY + job.maxY) / 2) * scale,
+    originX: width / 2 - dirX * ((job.minX + job.maxX) / 2) * scale,
+    originY: height / 2 - dirY * ((job.minY + job.maxY) / 2) * scale,
+    dirX,
+    dirY,
   }
 }
 

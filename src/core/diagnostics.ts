@@ -10,6 +10,10 @@ export type DiagnosticCode =
   | 'open-path'
   | 'micro-segment'
   | 'mirrored-axes'
+  | 'nest-overflow'
+  | 'uncut-layer'
+  | 'empty-pass'
+  | 'mixed-mirror'
 
 export interface Diagnostic {
   readonly code: DiagnosticCode
@@ -28,6 +32,8 @@ export interface DiagnosticsInput {
   /** Width of the loaded roll, when it is narrower than the machine can cut. */
   readonly rollWidthMm?: number
   readonly microSegmentMm?: number
+  /** Findings from earlier steps, listed first. */
+  readonly notes?: readonly Diagnostic[]
 }
 
 export interface DiagnosticsReport {
@@ -69,19 +75,22 @@ export function estimateStreamSeconds(
   return (bytes * bitsPerByte(serial)) / serial.baudRate + (pauses * streaming.interChunkDelayMs) / 1000
 }
 
-/** Sides are named as seen from the front of the machine, with the origin at front right. */
+/** Sides are named as seen from the front of the machine. */
 function overshoot(line: Polyline, profile: MachineProfile, rollWidthMm: number): string[] {
   const b = computeBounds([line])
   if (!b) return []
+  const { corner } = profile.origin
   const { x, y } = profile.origin.offsetMm
+  const [near, far] = corner.endsWith('right') ? ['right', 'left'] : ['left', 'right']
+  const [start, end] = corner.startsWith('front') ? ['front', 'back'] : ['back', 'front']
   const { cuttingWidthMm, maxFeedMm } = profile.media
   const width = Math.min(cuttingWidthMm, rollWidthMm)
   const sides: [string, number][] = [
-    ['right', -(b.minX + x)],
-    ['left', b.maxX + x - width],
-    ['front', -(b.minY + y)],
+    [near!, -(b.minX + x)],
+    [far!, b.maxX + x - width],
+    [start!, -(b.minY + y)],
   ]
-  if (maxFeedMm !== null) sides.push(['back', b.maxY + y - maxFeedMm])
+  if (maxFeedMm !== null) sides.push([end!, b.maxY + y - maxFeedMm])
   return sides
     .filter(([, by]) => by > BOUNDS_EPSILON_MM)
     .map(([side, by]) => `${side} edge by ${by.toFixed(2)} mm`)
@@ -89,12 +98,12 @@ function overshoot(line: Polyline, profile: MachineProfile, rollWidthMm: number)
 
 export function runDiagnostics(input: DiagnosticsInput): DiagnosticsReport {
   const { design, toolpath, profile, rollWidthMm = Infinity, microSegmentMm = 0.05 } = input
-  const diagnostics: Diagnostic[] = []
+  const diagnostics: Diagnostic[] = [...(input.notes ?? [])]
 
   if (!toolpath.some((line) => line.points.length > 1)) {
     diagnostics.push({ code: 'empty-job', severity: 'error', message: 'There is nothing to cut.' })
   }
-  if (axesMirrorOutput(profile.axes)) {
+  if (axesMirrorOutput(profile.axes, profile.origin.corner)) {
     diagnostics.push({
       code: 'mirrored-axes',
       severity: 'warning',

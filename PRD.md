@@ -36,21 +36,40 @@ webcut/
 ├── vite.config.ts
 ├── .github/workflows/deploy.yml
 ├── profiles/
-│   └── hpgl-31in-laser-usb.json
+│   ├── hpgl-31in-laser-usb.json
+│   ├── hpgl-24in-desktop-roll.json
+│   ├── hpgl-14in-led-portable.json
+│   ├── hpgl-flatbed-pen.json
+│   └── schema/cutter-profile.schema.json
+├── scripts/
+│   └── check-profiles.mjs
 └── src/
+    ├── headless.ts
     ├── app/
     │   ├── App.tsx
+    │   ├── raster.ts
+    │   ├── shareUrl.ts
+    │   ├── shortcuts.ts
     │   └── store.ts
     ├── ui/
     │   ├── TopBar.tsx
     │   ├── ToolRail.tsx
     │   ├── MatViewport.tsx
     │   ├── InspectorDrawer.tsx
+    │   ├── EditTab.tsx
+    │   ├── PassesTab.tsx
+    │   ├── ProfileManagerModal.tsx
     │   ├── CutSimulatorModal.tsx
     │   └── SerialConnectDialog.tsx
     ├── core/
     │   ├── recipe.ts
     │   ├── svgImport.ts
+    │   ├── authoring.ts
+    │   ├── edits.ts
+    │   ├── booleanOps.ts
+    │   ├── rasterContour.ts
+    │   ├── nesting.ts
+    │   ├── batchCheck.ts
     │   ├── layout.ts
     │   ├── bladeOffset.ts
     │   ├── pathOptimize.ts
@@ -72,6 +91,11 @@ webcut/
 4. **Cut Simulation & Diagnostics:** Previews cut order and travel moves; flags out-of-bounds geometry, unclosed paths, and tiny segments before cutting.
 5. **Paced Web Serial Streaming:** Streams HPGL in bounded chunks with progress %, pause/abort handling, and clear unsupported-browser messaging.
 6. **GitHub Pages Build:** `npm run build` outputs a static `dist/` bundle configured for `/webcut/` base routing.
+7. **Artwork Editing:** Combines paths (union, subtract, intersect), adds borders at a set distance and traces images, without changing the imported source. Every edit can be undone or removed.
+8. **Nesting:** Packs copies by bounding box or true outline with a set spacing, and reports pieces that do not fit the roll or sheet.
+9. **Layers & Passes:** Cuts named layers in ordered passes, each with its own mirror, blade offset and operator note. Passes stay registered to each other and can be sent or exported separately.
+10. **Machine Profiles:** Validates profiles strictly, imports and exports them as JSON, keeps the user's own in the browser, and helps calibrate the pointer and blade offsets.
+11. **Sharing & Batch Check:** Shares a project as a compressed link, or a file when it is too large. CI compiles sample projects against every profile in `profiles/`.
 
 ## 7. Milestones
 - **M0:** Repo bootstrap, Mantine + Vite + TS + Vitest, GitHub Actions Pages deploy, `profiles/hpgl-31in-laser-usb.json`.
@@ -79,3 +103,4 @@ webcut/
 - **M2:** Mantine studio shell, mat viewport, inspector drawer, undo/redo store, `.webcut.json` save/load.
 - **M3:** Cut simulator modal, diagnostics linter, calibration cut generator.
 - **M4:** Web Serial chunked spooler, flow-control toggles, abort handling, `.hpgl` export fallback.
+- **M5 (v1.1):** Artwork editing, image tracing, nesting, layers and passes, profile library with calibration helpers, share links, shortcuts, batch profile check.

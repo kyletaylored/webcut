@@ -30,7 +30,7 @@ function homePoint(profile: HpglProfile, feedLengthMm: number): Point {
   const feedInverted = axes.swapXY ? axes.invertX : axes.invertY
   return {
     x: (acrossInverted ? media.cuttingWidthMm : 0) - origin.offsetMm.x,
-    y: (feedInverted ? feedLengthMm : 0) - origin.offsetMm.y,
+    y: feedInverted ? feedLengthMm + origin.offsetMm.y : 0 - origin.offsetMm.y,
   }
 }
 
@@ -39,7 +39,7 @@ export function buildTimeline(
   profile: HpglProfile,
   speeds: SimulationSpeeds = NOMINAL_SPEEDS,
 ): Timeline {
-  const feedLength = jobFeedLength(toolpath, profile)
+  const feedLength = jobFeedLength(toolpath)
   const toMachine = createAxisMapper(profile, feedLength)
   const home = homePoint(profile, feedLength)
 

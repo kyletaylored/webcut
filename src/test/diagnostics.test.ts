@@ -43,7 +43,7 @@ describe('runDiagnostics', () => {
     expect(codes([square(10, 0, 95)], limited)).toEqual(['out-of-bounds'])
     const shifted: MachineProfile = {
       ...defaultProfile,
-      origin: { alignment: 'laser', offsetMm: { x: -5, y: 0 } },
+      origin: { corner: 'front-right', alignment: 'laser', offsetMm: { x: -5, y: 0 } },
     }
     expect(codes([square(10, 1, 1)], shifted)).toEqual(['out-of-bounds'])
   })

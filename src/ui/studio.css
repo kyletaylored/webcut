@@ -11,6 +11,7 @@
   --oob: #d6293a;
   --blade: #c2410c;
   --muted: #5a656b;
+  --picked: #7a3ff2;
 }
 
 :root[data-mantine-color-scheme='dark'] {
@@ -26,6 +27,7 @@
   --oob: #ff5c69;
   --blade: #ffb35c;
   --muted: #8d979d;
+  --picked: #b79bff;
 }
 
 html,
@@ -142,6 +144,16 @@ body {
 }
 
 /* Tool rail */
+.tool-rail {
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.tool-rail > * {
+  flex: none;
+}
+
 .rail-button[data-disabled] {
   background: transparent;
 }
@@ -236,6 +248,11 @@ body {
 .job .oob {
   stroke: var(--oob);
   stroke-width: 2;
+}
+
+.job .picked {
+  stroke: var(--picked);
+  stroke-width: 3;
 }
 
 .job .travel,
@@ -401,6 +418,18 @@ body {
 }
 
 /* Inspector */
+.inspector-tabs .mantine-Tabs-tab {
+  padding-inline: 6px;
+}
+
+.steps {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-left: 20px;
+  font-size: var(--mantine-font-size-sm);
+}
+
 .inspector-section {
   padding: 14px 16px;
   border-bottom: 1px solid var(--line);

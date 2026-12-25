@@ -1,0 +1,84 @@
+{
+  "format": "webcut-project",
+  "schemaVersion": 1,
+  "recipe": {
+    "schemaVersion": 1,
+    "name": "Two passes",
+    "edits": [
+      {
+        "type": "boolean",
+        "id": "e1",
+        "op": "union",
+        "paths": [
+          "p0",
+          "p1"
+        ]
+      },
+      {
+        "type": "shape",
+        "id": "e2",
+        "shape": "ellipse",
+        "rightMm": -24,
+        "upMm": 14,
+        "widthMm": 3,
+        "heightMm": 3
+      },
+      {
+        "type": "outline",
+        "id": "e3",
+        "paths": [],
+        "offsetMm": 2,
+        "keep": true
+      }
+    ],
+    "nest": {
+      "enabled": true,
+      "copies": 4,
+      "spacingMm": 3
+    },
+    "weeding": {
+      "box": {
+        "enabled": true,
+        "marginMm": 4
+      }
+    },
+    "layers": [
+      {
+        "id": "artwork",
+        "name": "Inner decals"
+      },
+      {
+        "id": "border",
+        "name": "Die-cut border",
+        "paths": [
+          "e3"
+        ]
+      }
+    ],
+    "passes": [
+      {
+        "id": "kiss",
+        "name": "Kiss cut",
+        "layers": [
+          "artwork"
+        ],
+        "note": "Force 80, speed 200"
+      },
+      {
+        "id": "die",
+        "name": "Die cut",
+        "layers": [
+          "border",
+          "weeding"
+        ],
+        "bladeOffsetMm": 0.3,
+        "note": "Force 160, speed 80"
+      }
+    ]
+  },
+  "source": {
+    "kind": "svg",
+    "fileName": "shapes.svg",
+    "svg": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!-- Generic shapes covering primitives, curves, arcs, transforms and reuse. -->\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"60mm\" height=\"40mm\" viewBox=\"0 0 60 40\">\n  <defs><path id=\"tab\" d=\"M0 0h4v4h-4z\"/></defs>\n  <rect x=\"2\" y=\"2\" width=\"16\" height=\"10\" rx=\"2\"/>\n  <circle cx=\"30\" cy=\"8\" r=\"5\"/>\n  <g transform=\"translate(45 8) rotate(45)\"><rect x=\"-4\" y=\"-4\" width=\"8\" height=\"8\"/></g>\n  <path d=\"M4 22c4-6 10-6 14 0s10 6 14 0v10H4z M10 26h4v3h-4z\"/>\n  <path d=\"M40 24a5 5 0 0 1 10 0l-5 8z\"/>\n  <use href=\"#tab\" x=\"52\" y=\"30\"/>\n  <polyline points=\"2,37 20,37 24,35\"/>\n</svg>\n"
+  }
+}

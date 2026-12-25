@@ -1,19 +1,20 @@
 import { AppShell, Text } from '@mantine/core'
-import { useHotkeys, useMediaQuery } from '@mantine/hooks'
+import { useMediaQuery } from '@mantine/hooks'
 import { useEffect, useState } from 'react'
 import { CutSimulatorBar } from '../ui/CutSimulatorBar'
 import { InspectorDrawer } from '../ui/InspectorDrawer'
 import { MatViewport } from '../ui/MatViewport'
 import { Notices } from '../ui/Notices'
+import { ProfileManagerModal } from '../ui/ProfileManagerModal'
 import { SendCutDialog } from '../ui/SendCutDialog'
 import { SerialConnectDialog } from '../ui/SerialConnectDialog'
 import { LogPanel, StatusBar } from '../ui/StatusBar'
 import { ToolRail } from '../ui/ToolRail'
 import { TopBar } from '../ui/TopBar'
 import { TransmitBar } from '../ui/TransmitBar'
-import { isTyping } from '../ui/typing'
 import { isBusy, useSerial } from './serial'
-import { notify, openFile, redoEdit, undoEdit, useStudio } from './store'
+import { isShareHash, readShareHash } from './shareUrl'
+import { notify, openFile, openProjectText, useStudio } from './store'
 
 /** Accepts files dropped anywhere, since a miss would make the browser leave the page. */
 function useFileDrop(): boolean {
@@ -67,6 +68,27 @@ function useLeaveGuard(): void {
   }, [busy])
 }
 
+/** Opens the project in a share link, on arrival or when one is pasted into this tab. */
+function useSharedLink(): void {
+  useEffect(() => {
+    const open = async () => {
+      const { hash, pathname, search } = window.location
+      if (!isShareHash(hash)) return
+      // Clear it first, so reloading does not replace later work.
+      window.history.replaceState(null, '', pathname + search)
+      try {
+        openProjectText('the shared link', await readShareHash(hash), { anyMachine: true })
+      } catch (error) {
+        notify('error', 'Could not open the shared link', error instanceof Error ? error.message : '')
+      }
+    }
+    void open()
+    const onChange = () => void open()
+    window.addEventListener('hashchange', onChange)
+    return () => window.removeEventListener('hashchange', onChange)
+  }, [])
+}
+
 export function App() {
   const inspectorOpen = useStudio((s) => s.inspectorOpen)
   const simulating = useStudio((s) => s.simulating)
@@ -76,21 +98,7 @@ export function App() {
   const twoRows = useMediaQuery('(max-width: 1050px)', false, { getInitialValueInEffect: false })
   useSerialNotices()
   useLeaveGuard()
-  // By default these skip every input, which would include switches.
-  const unlessTyping = (run: () => void) => (event: KeyboardEvent) => {
-    if (isTyping(event.target)) return
-    event.preventDefault()
-    run()
-  }
-  useHotkeys(
-    [
-      ['mod+Z', unlessTyping(undoEdit), { preventDefault: false }],
-      ['mod+shift+Z', unlessTyping(redoEdit), { preventDefault: false }],
-      ['mod+Y', unlessTyping(redoEdit), { preventDefault: false }],
-    ],
-    [],
-  )
-
+  useSharedLink()
   return (
     <AppShell
       header={{ height: twoRows ? 84 : 50 }}
@@ -120,7 +128,7 @@ export function App() {
           {logOpen && <LogPanel />}
           {dragging && (
             <div className="drop-cover">
-              <Text fw={600}>Drop an .svg or .webcut.json file</Text>
+              <Text fw={600}>Drop an .svg, .png or .webcut.json file</Text>
             </div>
           )}
         </div>
@@ -133,6 +141,7 @@ export function App() {
       </AppShell.Footer>
       <SerialConnectDialog />
       <SendCutDialog />
+      <ProfileManagerModal />
       <Notices />
     </AppShell>
   )

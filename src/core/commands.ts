@@ -1,6 +1,6 @@
 /** Serializable project edits, and the undo history built from them. */
-import type { ArtworkSource, Project } from './project'
-import { parseRecipe, type CutRecipe, type WeedingSettings } from './recipe'
+import { sourceSchema, type ArtworkSource, type Project, type RasterSource } from './project'
+import { parseRecipe, ValidationError, type CutRecipe, type WeedingSettings } from './recipe'
 
 export interface RecipePatch {
   readonly transform?: Partial<CutRecipe['transform']>
@@ -11,12 +11,28 @@ export interface RecipePatch {
   readonly blade?: Partial<CutRecipe['blade']>
   readonly optimize?: Partial<CutRecipe['optimize']>
   readonly import?: Partial<CutRecipe['import']>
+  readonly nest?: Partial<CutRecipe['nest']>
+  /** These lists are replaced as a whole. */
+  readonly edits?: CutRecipe['edits']
+  readonly layers?: CutRecipe['layers']
+  readonly passes?: CutRecipe['passes']
 }
 
 export type Command =
   | { readonly type: 'rename'; readonly name: string }
   | { readonly type: 'edit-recipe'; readonly label: string; readonly patch: RecipePatch }
-  | { readonly type: 'set-profile'; readonly profileId: string }
+  /** Changes how a bitmap is traced, without importing it again. */
+  | {
+      readonly type: 'edit-raster'
+      readonly label: string
+      readonly patch: Partial<Pick<RasterSource, 'widthMm' | 'threshold' | 'holes' | 'minAreaMm2'>>
+    }
+  | {
+      readonly type: 'set-profile'
+      readonly profileId: string
+      /** The roll to assume on the new machine, when the old one no longer applies. */
+      readonly rollWidthMm?: number
+    }
   | { readonly type: 'set-roll-width'; readonly rollWidthMm: number }
   /** Swaps the artwork and starts its layout afresh. Blade settings stay. */
   | {
@@ -46,6 +62,10 @@ export function patchRecipe(recipe: CutRecipe, patch: RecipePatch): CutRecipe {
     blade: merge(recipe.blade, patch.blade),
     optimize: merge(recipe.optimize, patch.optimize),
     import: merge(recipe.import, patch.import),
+    nest: merge(recipe.nest, patch.nest),
+    edits: patch.edits ?? recipe.edits,
+    layers: patch.layers ?? recipe.layers,
+    passes: patch.passes ?? recipe.passes,
   }
 }
 
@@ -60,13 +80,22 @@ export function applyCommand(project: Project, command: Command): Project {
       return withRecipe({ ...project.recipe, name: command.name })
     case 'edit-recipe':
       return withRecipe(patchRecipe(project.recipe, command.patch))
+    case 'edit-raster': {
+      if (project.source.kind !== 'raster') return project
+      const result = sourceSchema.safeParse({ ...project.source, ...command.patch })
+      if (result.success) return { ...project, source: result.data }
+      throw new ValidationError('image settings', result.error.issues.map((issue) => issue.message))
+    }
     case 'set-profile':
-      return withRecipe({ ...project.recipe, profileId: command.profileId })
+      return {
+        ...withRecipe({ ...project.recipe, profileId: command.profileId }),
+        rollWidthMm: command.rollWidthMm ?? project.rollWidthMm,
+      }
     case 'set-roll-width':
       return { ...project, rollWidthMm: command.rollWidthMm }
     case 'load-artwork': {
       const fresh = parseRecipe({})
-      const { transform, grid, weeding, placement } = fresh
+      const { transform, grid, weeding, placement, edits, nest, layers, passes } = fresh
       const base = {
         ...project.recipe,
         name: command.name ?? project.recipe.name,
@@ -74,6 +103,10 @@ export function applyCommand(project: Project, command: Command): Project {
         grid,
         weeding,
         placement,
+        edits,
+        nest,
+        layers,
+        passes,
       }
       return { ...withRecipe(patchRecipe(base, command.layout ?? {})), source: command.source }
     }
@@ -87,6 +120,7 @@ export function describeCommand(command: Command): string {
     case 'rename':
       return 'rename'
     case 'edit-recipe':
+    case 'edit-raster':
       return command.label
     case 'set-profile':
       return 'change machine'

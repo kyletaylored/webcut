@@ -10,13 +10,47 @@ import {
   type Matrix,
   type Polyline,
 } from './geometry'
-import type { ArtworkTransform, CutRecipe, GridSettings, WeedingSettings } from './recipe'
+import { nestPieces, placePiece, splitParts } from './nesting'
+import {
+  copyCount,
+  type ArtworkTransform,
+  type CutRecipe,
+  type GridSettings,
+  type OriginCorner,
+  type WeedingSettings,
+} from './recipe'
 
 export interface Layout {
   /** Artwork first, then weeding cuts. */
   readonly polylines: readonly Polyline[]
   readonly bounds: Bounds | null
   readonly copies: number
+  /** The copy nearest the origin. Null for nested jobs, whose copies are turned. */
+  readonly firstCopy: Bounds | null
+  /** Nested pieces left out because they did not fit. */
+  readonly unplaced: number
+}
+
+/** Room for the job, measured from its placement. */
+export interface LayoutArea {
+  readonly widthMm: number
+  readonly lengthMm: number | null
+}
+
+export interface LayoutOptions {
+  readonly corner?: OriginCorner
+  /** Room for nesting. Defaults to an 800 mm roll. */
+  readonly area?: LayoutArea
+}
+
+/**
+ * Artwork is loaded to read upright from a front right origin. Seen from other
+ * corners the axes run the other way, so flip them to keep it upright.
+ */
+export function orientToCorner(polylines: readonly Polyline[], corner: OriginCorner): Polyline[] {
+  const x = corner.endsWith('left') ? -1 : 1
+  const y = corner.startsWith('back') ? -1 : 1
+  return transformPolylines(polylines, [x, 0, 0, y, 0, 0])
 }
 
 /** Applies scale, then rotation, then the horizontal mirror. */
@@ -137,12 +171,17 @@ function copyBoxes(cell: Bounds, grid: GridSettings): Polyline[] {
  */
 export function layoutJob(
   artwork: readonly Polyline[],
-  recipe: Pick<CutRecipe, 'transform' | 'grid' | 'weeding' | 'placement'>,
+  recipe: Pick<CutRecipe, 'transform' | 'grid' | 'weeding' | 'placement' | 'nest'>,
+  options: LayoutOptions = {},
 ): Layout {
   const { grid, weeding, placement } = recipe
-  const transformed = transformArtwork(artwork, recipe.transform)
+  const upright = transformArtwork(artwork, recipe.transform)
+  const transformed = options.corner ? orientToCorner(upright, options.corner) : upright
   const artBounds = computeBounds(transformed)
-  if (!artBounds) return { polylines: [], bounds: null, copies: 0 }
+  if (!artBounds) {
+    return { polylines: [], bounds: null, copies: 0, firstCopy: null, unplaced: 0 }
+  }
+  if (recipe.nest.enabled) return nestJob(transformed, recipe, options.area)
 
   const boxEachCopy = weeding.box.enabled && weeding.box.scope === 'copy'
   const cell = boxEachCopy ? expandBounds(artBounds, weeding.box.marginMm) : artBounds
@@ -170,5 +209,58 @@ export function layoutJob(
     placement.xMm - outer.minX,
     placement.yMm - outer.minY,
   )
-  return { polylines, bounds: computeBounds(polylines), copies: grid.columns * grid.rows }
+  return {
+    polylines,
+    bounds: computeBounds(polylines),
+    copies: copyCount(recipe),
+    firstCopy: computeBounds(polylines.slice(0, transformed.length)),
+    unplaced: 0,
+  }
+}
+
+/** Beyond this many pieces, copies are kept whole so that packing stays quick. */
+export const MAX_NESTED_PIECES = 1500
+
+function nestJob(
+  artwork: readonly Polyline[],
+  recipe: Pick<CutRecipe, 'weeding' | 'placement' | 'nest'>,
+  area: LayoutArea = { widthMm: 800, lengthMm: null },
+): Layout {
+  const { nest, weeding, placement } = recipe
+  const { box } = weeding
+  const boxEachPiece = box.enabled && box.scope === 'copy'
+  const jobMargin = box.enabled && !boxEachPiece ? box.marginMm : 0
+
+  const parts = nest.separateParts ? splitParts(artwork) : [artwork]
+  const drawn = parts.length * nest.copies <= MAX_NESTED_PIECES ? parts : [artwork]
+  const pieces = boxEachPiece
+    ? drawn.map((lines) => [...lines, weedBox(expandBounds(computeBounds(lines)!, box.marginMm))])
+    : drawn
+  const { placements, unplaced } = nestPieces(pieces, nest.copies, {
+    widthMm: area.widthMm - 2 * jobMargin,
+    lengthMm: area.lengthMm === null ? null : area.lengthMm - 2 * jobMargin,
+    spacingMm: nest.spacingMm,
+    rotate: nest.rotate,
+    method: nest.method,
+  })
+
+  const placed = placements.flatMap((at) => placePiece(pieces[at.piece]!, at))
+  const inner = computeBounds(placed)
+  if (!inner) {
+    return { polylines: [], bounds: null, copies: 0, firstCopy: null, unplaced: unplaced.length }
+  }
+  const outer = expandBounds(inner, jobMargin)
+  const lines = [
+    ...placed.filter((line) => line.role === 'artwork'),
+    ...placed.filter((line) => line.role === 'weed'),
+    ...(box.enabled && !boxEachPiece ? [weedBox(outer)] : []),
+  ]
+  const polylines = translatePolylines(lines, placement.xMm - outer.minX, placement.yMm - outer.minY)
+  return {
+    polylines,
+    bounds: computeBounds(polylines),
+    copies: nest.copies,
+    firstCopy: null,
+    unplaced: unplaced.length,
+  }
 }

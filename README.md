@@ -11,13 +11,21 @@ plan.
 ## What it does
 
 - Imports SVG artwork, by picker or drag and drop, as millimetre paths
-- Lays it out on an 800 mm roll: drag, scale, rotate, mirror, repeat in a grid,
+- Traces the outline of a PNG, JPEG or WebP image and adds a die-cut border
+- Combines paths (union, subtract, intersect) and adds outlines and shapes,
+  without changing the imported artwork
+- Packs copies closely on the roll or a sheet, by bounding box or true outline
+- Cuts named layers in ordered passes, each with its own mirror, blade offset
+  and note for the operator
+- Lays artwork out on the roll: drag, scale, rotate, mirror, repeat in a grid,
   and add weeding boxes and lines, all with undo
-- Compensates for the drag-knife blade offset and makes calibration test cuts
+- Compensates for the drag-knife blade offset and makes calibration test cuts,
+  including a sweep of blade offsets
+- Keeps your own machine profiles, with import, export and pointer alignment
 - Checks for out-of-bounds, unclosed and tiny geometry
 - Simulates the job in the exact order the machine will run it
 - Streams paced HPGL to a USB-serial cutter, or exports an `.hpgl` file
-- Saves projects as `.webcut.json` files
+- Saves projects as `.webcut.json` files, or shares small ones as a link
 
 Connecting a cutter needs a desktop browser with Web Serial, on a page served
 over HTTPS or from localhost. Everything else works in any modern browser.
@@ -27,8 +35,33 @@ it has already received. Use the cutter's own controls in an emergency.
 
 ### How the mat is drawn
 
-The mat is seen from the front of the machine. The origin is at the front right,
-with X running left across the roll and Y running back along the feed.
+The mat is seen from the front of the machine, with the origin in the corner set
+by the machine profile. X is the distance across the roll from that corner, and Y
+is the distance along the feed.
+
+### Cutting in passes
+
+Every pass is measured from the same origin, so leave the origin alone between
+passes. **Send Cut** offers one pass at a time and shows its note. An exported
+file can mark passes with HPGL comments. Those are never sent to a cutter,
+because some machines reject them.
+
+### Sharing
+
+A share link holds the whole project after the `#`, which browsers do not send
+to the server. Projects that need more than 8,000 characters are saved as a file
+instead. Your own machine profiles are not part of the link.
+
+### Keyboard shortcuts
+
+| Keys | Action |
+| --- | --- |
+| Ctrl or Cmd + Z | Undo |
+| Ctrl or Cmd + Shift + Z, Ctrl or Cmd + Y | Redo |
+| F | Fit the job in view |
+| Shift + F | Fit the full roll width |
+| S | Start or leave the simulation |
+| Esc | Stop the transfer, or clear the selection |
 
 ## Development
 
@@ -39,6 +72,7 @@ npm install
 npm run dev        # start the development server
 npm run typecheck  # also checks that the engine never uses browser APIs
 npm test           # unit tests and golden HPGL snapshots
+npm run check:profiles  # compile sample projects for every machine profile
 npm run build      # static site in dist/, served from /webcut/
 npm run preview    # serve that build at http://localhost:4173/webcut/
 ```
@@ -50,6 +84,7 @@ changes, check the difference before updating it with `npx vitest run -u`.
 
 ```ts
 const artwork = importSvg(svgSource)
+// Use prepareArtwork(artwork.polylines, recipe) first if the recipe has edits or layers.
 const recipe = parseRecipe({ grid: { columns: 3 }, weeding: { box: { enabled: true } } })
 const job = buildCutJob(artwork.polylines, recipe, defaultProfile)
 
@@ -57,14 +92,23 @@ if (!job.report.hasErrors) console.log(job.output?.hpgl)
 ```
 
 To compile a saved project exactly as the studio does, use `parseProject`,
-`loadArtwork` and `buildProjectJob` from `src/core/project.ts`. The studio turns
+`loadProjectArtwork` and `buildProjectJob` from `src/core/project.ts`. The studio turns
 artwork by half a turn so that it reads upright from the front of the machine.
 
 ## Machine profiles
 
-Profiles live in `profiles/` and describe cutting width, axis directions, serial
-settings, pacing and blade offset. If a test cut comes out mirrored or rotated,
-change `axes` in the profile.
+Profiles live in `profiles/` and describe cutting width, origin corner, axis
+directions, serial settings, pacing, blade offset and pointer offset. They are
+starting points for generic machines, so check them against your cutter's manual.
+If a test cut comes out mirrored or rotated, change the axis settings.
+
+In the studio, **Manage and calibrate** edits, imports and exports profiles. Your
+changes stay in the browser's storage.
+
+The format is described by `profiles/schema/cutter-profile.schema.json`. After
+changing the schema in `src/core/recipe.ts`, regenerate that file with
+`npm run check:profiles -- --write-schema`. To check your own profile, pass its
+path: `npm run check:profiles -- my-cutter.json`.
 
 ## Contributing
 

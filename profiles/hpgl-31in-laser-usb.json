@@ -5,7 +5,7 @@
   "language": "hpgl",
   "media": { "cuttingWidthMm": 800, "maxFeedMm": null },
   "axes": { "swapXY": true, "invertX": false, "invertY": false },
-  "origin": { "alignment": "laser", "offsetMm": { "x": 0, "y": 0 } },
+  "origin": { "corner": "front-right", "alignment": "laser", "offsetMm": { "x": 0, "y": 0 } },
   "hpgl": { "unitsPerMm": 40, "maxPointsPerCommand": 32 },
   "serial": {
     "baudRate": 9600,

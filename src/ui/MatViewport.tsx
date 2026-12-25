@@ -13,18 +13,30 @@ import {
 import { cursor, usePlayback } from '../app/simulation'
 import {
   editRecipe,
+  pickPath,
+  selectRollWidth,
   studio,
   useArtwork,
   useJob,
+  useProfile,
   useProject,
+  useSelection,
   useStudio,
   type StudioJob,
 } from '../app/store'
-import { computeBounds, distance, type Bounds, type Point } from '../core/geometry'
+import {
+  computeBounds,
+  distance,
+  translatePolylines,
+  type Bounds,
+  type Point,
+  type Polyline,
+} from '../core/geometry'
 import { layoutJob } from '../core/layout'
-import type { CutRecipe } from '../core/recipe'
+import type { CutRecipe, OriginCorner } from '../core/recipe'
 import { bladeAt, type Timeline } from '../core/simulate'
 import { formatSize, plural } from './format'
+import { pathAt } from './hitTest'
 import { CORNERS, cornerPoint, moveBy, rotateBy, scaleFromCorner, type Corner } from './transformMath'
 import { isTyping } from './typing'
 import {
@@ -54,6 +66,11 @@ type Gesture =
 
 const GESTURE_LABEL = { move: 'move', scale: 'scale', rotate: 'rotate' } as const
 
+/** Pointer travel below this is a click, not a drag. */
+const CLICK_PX = 4
+/** How near a path a click must be to pick it. */
+const PICK_PX = 6
+
 const inside = (b: Bounds, p: Point, slack: number) =>
   p.x >= b.minX - slack && p.x <= b.maxX + slack && p.y >= b.minY - slack && p.y <= b.maxY + slack
 
@@ -61,6 +78,10 @@ export function MatViewport() {
   const project = useProject()
   const artwork = useArtwork()
   const job = useJob()
+  const { corner } = useProfile().origin
+  const { maxFeedMm } = useProfile().media
+  const rollWidthMm = useStudio((s) => selectRollWidth(s.history.present))
+  const selection = useSelection()
   const transformTool = useStudio((s) => s.transformTool)
   const showTravel = useStudio((s) => s.showTravel)
   const showOrder = useStudio((s) => s.showOrder)
@@ -75,12 +96,15 @@ export function MatViewport() {
   const autoFit = useRef(true)
 
   const gesture = useRef<Gesture | null>(null)
+  /** Where the press began, while it could still turn out to be a click. */
+  const press = useRef<Point | null>(null)
   const [activeGesture, setActiveGesture] = useState<Gesture['kind'] | null>(null)
   const [draft, setDraft] = useState<CutRecipe | null>(null)
   const [spaceHeld, setSpaceHeld] = useState(false)
   const hovering = useRef(false)
 
-  const { rollWidthMm, recipe } = project
+  const { recipe } = project
+  const nested = recipe.nest.enabled
 
   useLayoutEffect(() => {
     const element = frame.current!
@@ -98,11 +122,19 @@ export function MatViewport() {
     if (!requested && !autoFit.current) return
     handledFit.current = fitRequest.id
     const bounds = selectBounds(job)
-    if (fitRequest.target === 'job' && bounds) setView(fitJob(size, bounds))
-    else setView(fitMat(size, rollWidthMm, bounds))
+    if (fitRequest.target === 'job' && bounds) setView(fitJob(size, bounds, corner))
+    else setView(fitMat(size, rollWidthMm, bounds, corner))
     autoFit.current = true
     // Editing the job must not move the view, so `job` is left out on purpose.
-  }, [size, fitRequest, rollWidthMm])
+  }, [size, fitRequest, rollWidthMm, corner])
+
+  // Another origin corner turns the mat around, even after the user moved the view.
+  const shownCorner = useRef(corner)
+  useLayoutEffect(() => {
+    if (shownCorner.current === corner || size.width === 0) return
+    shownCorner.current = corner
+    setView(fitMat(size, rollWidthMm, selectBounds(job), corner))
+  }, [corner, size, rollWidthMm, job])
 
   const localPoint = (event: { clientX: number; clientY: number }): Point => {
     const box = svg.current!.getBoundingClientRect()
@@ -148,23 +180,22 @@ export function MatViewport() {
 
   /** Bounds of the first copy, which carries the transform handles. */
   const activeRecipe = draft ?? recipe
-  const layout = useMemo(
-    () => (draft ? layoutJob(artwork.polylines, draft) : job.layout),
-    [artwork, draft, job],
-  )
-  const activeBox = useMemo(
-    () => computeBounds(layout.polylines.slice(0, artwork.polylines.length)),
-    [layout, artwork],
-  )
-  const draftPath = useMemo(() => {
-    if (!draft) return ''
-    return layout.polylines
-      .map((line) => {
-        const points = line.points.map((p) => `${p.x.toFixed(3)} ${p.y.toFixed(3)}`)
-        return `M${points.join('L')}${line.closed ? 'Z' : ''}`
-      })
-      .join('')
-  }, [draft, layout])
+  const layout = useMemo(() => {
+    if (!draft) return job.layout
+    if (!draft.nest.enabled) return layoutJob(artwork.polylines, draft, { corner })
+    // Nesting again on every move would be slow, so slide the packed job instead.
+    const dx = draft.placement.xMm - recipe.placement.xMm
+    const dy = draft.placement.yMm - recipe.placement.yMm
+    const polylines = translatePolylines(job.layout.polylines, dx, dy)
+    return { ...job.layout, polylines, bounds: computeBounds(polylines) }
+  }, [artwork, draft, job, corner, recipe])
+  // A nested job moves as one, and its copies have no common corner to scale from.
+  const activeBox = nested ? layout.bounds : layout.firstCopy
+  const draftPath = useMemo(() => (draft ? drawOutlines(layout.polylines) : ''), [draft, layout])
+  const selectedPath = useMemo(() => {
+    const chosen = new Set(selection)
+    return drawOutlines(layout.polylines.filter((line) => line.id && chosen.has(line.id)))
+  }, [layout, selection])
   const draftFits = !layout.bounds || layout.bounds.maxX <= rollWidthMm
 
   const editable = transformTool && !simulating
@@ -175,6 +206,7 @@ export function MatViewport() {
     const mat = toMat(view, at)
     const handle = (event.target as Element).closest('[data-handle]')?.getAttribute('data-handle')
     let next: Gesture = { kind: 'pan', from: at }
+    press.current = event.button === 0 && !spaceHeld && editable && !handle ? at : null
     if (event.button === 0 && !spaceHeld && editable && activeBox) {
       if (handle === 'rotate') {
         const center = toScreen(view, {
@@ -203,6 +235,10 @@ export function MatViewport() {
     cursor.set({ at: mat })
     const g = gesture.current
     if (!g) return
+    if (press.current) {
+      if (distance(press.current, at) < CLICK_PX) return
+      press.current = null
+    }
     switch (g.kind) {
       case 'pan': {
         autoFit.current = false
@@ -227,6 +263,15 @@ export function MatViewport() {
     }
   }
 
+  const onPointerUp = (event: PointerEvent<SVGSVGElement>) => {
+    const clicked = press.current
+    press.current = null
+    endGesture(true)
+    if (!clicked || !view) return
+    const hit = pathAt(layout.polylines, toMat(view, clicked), PICK_PX / view.scale)
+    pickPath(hit?.id ?? null, event.shiftKey || event.ctrlKey || event.metaKey)
+  }
+
   const endGesture = (commit: boolean) => {
     const g = gesture.current
     gesture.current = null
@@ -246,12 +291,13 @@ export function MatViewport() {
       return
     }
     const step = event.shiftKey ? 10 : 1
-    // On screen, x grows to the left and y grows upwards.
+    const across = view ? view.dirX * step : 0
+    const feed = view ? view.dirY * step : 0
     const move = {
-      ArrowLeft: [step, 0],
-      ArrowRight: [-step, 0],
-      ArrowUp: [0, step],
-      ArrowDown: [0, -step],
+      ArrowLeft: [-across, 0],
+      ArrowRight: [across, 0],
+      ArrowUp: [0, -feed],
+      ArrowDown: [0, feed],
     }[event.key]
     if (!move || !editable || event.ctrlKey || event.metaKey || event.altKey) return
     event.preventDefault()
@@ -294,19 +340,23 @@ export function MatViewport() {
       <svg
         ref={svg}
         className="mat-svg"
+        data-gesture={activeGesture ?? undefined}
         style={{ cursor: mouse }}
         tabIndex={0}
         role="group"
-        aria-label="Cutting mat. Arrow keys move the artwork by 1 mm, or 10 mm with Shift."
+        aria-label="Cutting mat. Arrow keys move the artwork by 1 mm, or 10 mm with Shift. Click a path to select it."
         onPointerDown={startGesture}
         onPointerMove={continueGesture}
-        onPointerUp={() => endGesture(true)}
-        onPointerCancel={() => endGesture(false)}
+        onPointerUp={onPointerUp}
+        onPointerCancel={() => {
+          press.current = null
+          endGesture(false)
+        }}
         onKeyDown={onKeyDown}
       >
         {view && (
           <>
-            <Sheet view={view} size={size} rollWidthMm={rollWidthMm} />
+            <Sheet view={view} size={size} rollWidthMm={rollWidthMm} feedMm={sheetLength(recipe, maxFeedMm)} />
             <g transform={matTransform(view)} className={simulating ? 'job simulating' : 'job'}>
               {draft ? (
                 <path className={draftFits ? 'cut' : 'oob'} d={draftPath} />
@@ -318,6 +368,7 @@ export function MatViewport() {
                   <path className="oob" d={drawing.outOfBounds} />
                 </>
               )}
+              {!simulating && <path className="picked" d={selectedPath} />}
             </g>
             {simulating && <Progress view={view} timeline={job.timeline} showTravel={showTravel} />}
             {showOrder && !draft && <OrderBadges view={view} size={size} starts={drawing.starts} />}
@@ -326,13 +377,14 @@ export function MatViewport() {
                 view={view}
                 job={layout.bounds}
                 box={activeBox}
+                handles={!nested}
                 label={
                   draft &&
                   describeDraft(activeGesture, activeRecipe, activeBox)
                 }
               />
             )}
-            <Origin view={view} />
+            <Origin view={view} corner={corner} />
             <Rulers view={view} size={size} />
           </>
         )}
@@ -358,8 +410,23 @@ export function MatViewport() {
 
 const selectBounds = (job: StudioJob): Bounds | null => job.report.toolpathBounds
 
-const matTransform = (view: View) =>
-  `matrix(${-view.scale} 0 0 ${-view.scale} ${view.originX} ${view.originY})`
+const matTransform = ({ scale, dirX, dirY, originX, originY }: View) =>
+  `matrix(${dirX * scale} 0 0 ${dirY * scale} ${originX} ${originY})`
+
+function drawOutlines(lines: readonly Polyline[]): string {
+  return lines
+    .map((line) => {
+      const points = line.points.map((p) => `${p.x.toFixed(3)} ${p.y.toFixed(3)}`)
+      return `M${points.join('L')}${line.closed ? 'Z' : ''}`
+    })
+    .join('')
+}
+
+/** How far the material reaches along the feed, or null for a roll. */
+function sheetLength({ nest }: CutRecipe, maxFeedMm: number | null): number | null {
+  const length = Math.min((nest.enabled && nest.sheetLengthMm) || Infinity, maxFeedMm ?? Infinity)
+  return length === Infinity ? null : length
+}
 
 function describeDraft(kind: Gesture['kind'] | null, recipe: CutRecipe, box: Bounds): string {
   if (kind === 'rotate') return `${recipe.transform.rotateDeg.toFixed(1)}°`
@@ -368,33 +435,51 @@ function describeDraft(kind: Gesture['kind'] | null, recipe: CutRecipe, box: Bou
 }
 
 function visibleRange(view: View, size: Size) {
-  const nearest = toMat(view, { x: size.width - RULER_PX, y: size.height - RULER_PX })
-  const furthest = toMat(view, { x: 0, y: 0 })
-  return { minX: nearest.x, minY: nearest.y, maxX: furthest.x, maxY: furthest.y }
+  const a = toMat(view, { x: size.width - RULER_PX, y: size.height - RULER_PX })
+  const b = toMat(view, { x: 0, y: 0 })
+  return {
+    minX: Math.min(a.x, b.x),
+    minY: Math.min(a.y, b.y),
+    maxX: Math.max(a.x, b.x),
+    maxY: Math.max(a.y, b.y),
+  }
 }
 
-function Sheet({ view, size, rollWidthMm }: { view: View; size: Size; rollWidthMm: number }) {
+function Sheet({
+  view,
+  size,
+  rollWidthMm,
+  feedMm,
+}: {
+  view: View
+  size: Size
+  rollWidthMm: number
+  feedMm: number | null
+}) {
   const range = visibleRange(view, size)
-  const left = Math.max(-2, view.originX - rollWidthMm * view.scale)
-  const right = Math.min(size.width + 2, view.originX)
-  const bottom = Math.min(size.height + 2, view.originY)
-  if (right <= left || bottom <= 0) return null
+  // A roll runs on past the edge of the screen.
+  const far = toScreen(view, { x: rollWidthMm, y: feedMm ?? range.maxY + 10 / view.scale })
+  const left = Math.max(-2, Math.min(far.x, view.originX))
+  const right = Math.min(size.width + 2, Math.max(far.x, view.originX))
+  const top = Math.max(-2, Math.min(far.y, view.originY))
+  const bottom = Math.min(size.height + 2, Math.max(far.y, view.originY))
+  if (right <= left || bottom <= top) return null
 
   const { major, minor } = rulerStep(view.scale)
   const lines = (step: number) => {
     const across = ticks(Math.max(0, range.minX), Math.min(rollWidthMm, range.maxX), step)
-    const feed = ticks(Math.max(0, range.minY), range.maxY, step)
+    const feed = ticks(Math.max(0, range.minY), Math.min(feedMm ?? Infinity, range.maxY), step)
     return [
-      ...across.map((x) => `M${view.originX - x * view.scale} 0V${bottom}`),
-      ...feed.map((y) => `M${left} ${view.originY - y * view.scale}H${right}`),
+      ...across.map((x) => `M${toScreen(view, { x, y: 0 }).x} ${top}V${bottom}`),
+      ...feed.map((y) => `M${left} ${toScreen(view, { x: 0, y }).y}H${right}`),
     ].join('')
   }
   return (
     <g>
-      <rect className="mat-sheet" x={left} y={0} width={right - left} height={bottom} />
+      <rect className="mat-sheet" x={left} y={top} width={right - left} height={bottom - top} />
       <path className="grid-minor" d={lines(minor)} />
       <path className="grid-major" d={lines(major)} />
-      <path className="mat-edge" fill="none" d={`M${left} 0V${bottom}H${right}V0`} />
+      <path className="mat-edge" fill="none" d={`M${left} ${top}V${bottom}H${right}V${top}Z`} />
     </g>
   )
 }
@@ -406,8 +491,8 @@ function Rulers({ view, size }: { view: View; size: Size }) {
   const range = visibleRange(view, size)
   const { major, minor } = rulerStep(view.scale)
   const label = (value: number) => String(Number(value.toFixed(3)))
-  const screenX = (x: number) => view.originX - x * view.scale
-  const screenY = (y: number) => view.originY - y * view.scale
+  const screenX = (x: number) => toScreen(view, { x, y: 0 }).x
+  const screenY = (y: number) => toScreen(view, { x: 0, y }).y
   return (
     <g aria-hidden pointerEvents="none">
       <rect className="ruler" x={0} y={bottom} width={size.width} height={RULER_PX} />
@@ -444,14 +529,26 @@ function Rulers({ view, size }: { view: View; size: Size }) {
   )
 }
 
-function Origin({ view }: { view: View }) {
+const CORNER_NAMES: Record<OriginCorner, string> = {
+  'front-right': 'Front right',
+  'front-left': 'Front left',
+  'back-right': 'Back right',
+  'back-left': 'Back left',
+}
+
+function Origin({ view, corner }: { view: View; corner: OriginCorner }) {
   const { originX: x, originY: y } = view
   return (
     <g pointerEvents="none">
       <circle className="origin" cx={x} cy={y} r={6} />
       <path className="origin" d={`M${x - 14} ${y}H${x + 14}M${x} ${y - 14}V${y + 14}`} />
-      <text className="origin-label" x={x - 12} y={y + 28} textAnchor="end">
-        Front right (0, 0)
+      <text
+        className="origin-label"
+        x={x + 12 * view.dirX}
+        y={view.dirY < 0 ? y + 28 : y - 18}
+        textAnchor={view.dirX < 0 ? 'end' : 'start'}
+      >
+        {CORNER_NAMES[corner]} (0, 0)
       </text>
     </g>
   )
@@ -461,18 +558,22 @@ function Selection({
   view,
   job,
   box,
+  handles,
   label,
 }: {
   view: View
   job: Bounds
   box: Bounds
+  /** Show the scale and rotate handles. */
+  handles: boolean
   label: string | null
 }) {
   const rect = (b: Bounds) => {
-    const topLeft = toScreen(view, { x: b.maxX, y: b.maxY })
+    const one = toScreen(view, { x: b.minX, y: b.minY })
+    const other = toScreen(view, { x: b.maxX, y: b.maxY })
     return {
-      x: topLeft.x,
-      y: topLeft.y,
+      x: Math.min(one.x, other.x),
+      y: Math.min(one.y, other.y),
       width: b.width * view.scale,
       height: b.height * view.scale,
     }
@@ -485,19 +586,21 @@ function Selection({
     <g>
       <rect className="selection" {...outline} fill="transparent" style={{ cursor: 'move' }} />
       <rect className="selection" {...active} pointerEvents="none" />
-      <path className="selection" d={`M${middle} ${active.y}V${knobY}`} pointerEvents="none" />
-      <g data-handle="rotate" style={{ cursor: 'grab' }}>
+      {handles && (
+        <path className="selection" d={`M${middle} ${active.y}V${knobY}`} pointerEvents="none" />
+      )}
+      {handles && <g data-handle="rotate" style={{ cursor: 'grab' }}>
         <title>Rotate. Hold Shift for 15° steps.</title>
         <circle className="handle-target" cx={middle} cy={knobY} r={14} />
         <circle className="handle" cx={middle} cy={knobY} r={5} />
-      </g>
-      {CORNERS.map((corner, i) => {
+      </g>}
+      {handles && CORNERS.map((corner, i) => {
         const at = toScreen(view, cornerPoint(box, corner))
         return (
           <g
             key={i}
             data-handle={i}
-            style={{ cursor: corner.x === corner.y ? 'nwse-resize' : 'nesw-resize' }}
+            style={{ cursor: (corner.x === corner.y) === (view.dirX === view.dirY) ? 'nwse-resize' : 'nesw-resize' }}
           >
             <rect className="handle-target" x={at.x - 12} y={at.y - 12} width={24} height={24} />
             <rect className="handle" x={at.x - 4.5} y={at.y - 4.5} width={9} height={9} />

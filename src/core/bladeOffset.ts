@@ -59,7 +59,7 @@ function turnBetween(from: number, to: number): number {
  */
 export function compensatePolyline(line: Polyline, blade: BladeSettings): Polyline {
   const tolerance = blade.arcToleranceMm ?? DEFAULT_ARC_TOLERANCE_MM
-  const offset = blade.offsetMm
+  const offset = line.bladeOffsetMm ?? blade.offsetMm
   const tip = tipPath(line, blade.overcutMm)
   if (offset === 0 || tip.length < 2) return { ...line, points: tip, closed: false }
 
@@ -131,6 +131,66 @@ export function generateTestCut(options: TestCutOptions = {}): Polyline[] {
     reach = square ? reach - insetMm : (reach - insetMm * Math.SQRT2) / 2
   }
   return out
+}
+
+export interface SweepOptions {
+  readonly fromMm: number
+  readonly toMm: number
+  readonly steps: number
+  readonly sizeMm: number
+}
+
+export interface SweepTile {
+  readonly offsetMm: number
+  /** Small squares cut beside the tile to tell it apart. */
+  readonly marks: number
+  readonly polylines: readonly Polyline[]
+}
+
+const SWEEP_COLUMNS = 5
+const SWEEP_GAP_MM = 5
+const MARK_MM = 1.5
+const MARK_PITCH_MM = 3
+
+/** Evenly spaced blade offsets, smallest first. */
+export function sweepOffsets({ fromMm, toMm, steps }: SweepOptions): number[] {
+  if (steps < 2) return [fromMm]
+  return Array.from({ length: steps }, (_, i) =>
+    Number((fromMm + ((toMm - fromMm) * i) / (steps - 1)).toFixed(3)),
+  )
+}
+
+/**
+ * The same test shapes once for each blade offset in a range. Tile n has n small
+ * squares beside it, so tiles can be told apart after weeding or turning.
+ */
+export function generateOffsetSweep(options: SweepOptions): SweepTile[] {
+  const { sizeMm } = options
+  const marksPerRow = Math.max(1, Math.floor((sizeMm - MARK_MM) / MARK_PITCH_MM) + 1)
+  const markRows = Math.ceil(options.steps / marksPerRow)
+  const pitchX = sizeMm + SWEEP_GAP_MM
+  const pitchY = sizeMm + SWEEP_GAP_MM + markRows * MARK_PITCH_MM
+  return sweepOffsets(options).map((offsetMm, i) => {
+    const x = (i % SWEEP_COLUMNS) * pitchX
+    const y = Math.floor(i / SWEEP_COLUMNS) * pitchY
+    const shapes = generateTestCut({ origin: { x, y }, sizeMm, insetMm: sizeMm * 0.075, levels: 3 })
+    const marks = Array.from({ length: i + 1 }, (_, m): Polyline => {
+      const left = x + (m % marksPerRow) * MARK_PITCH_MM
+      const top = y + sizeMm + MARK_PITCH_MM - MARK_MM + Math.floor(m / marksPerRow) * MARK_PITCH_MM
+      return {
+        role: 'artwork',
+        closed: true,
+        points: [
+          { x: left, y: top },
+          { x: left + MARK_MM, y: top },
+          { x: left + MARK_MM, y: top + MARK_MM },
+          { x: left, y: top + MARK_MM },
+        ],
+      }
+    })
+    const polylines = [...shapes, ...marks].map((line) => ({ ...line, bladeOffsetMm: offsetMm }))
+    return { offsetMm, marks: i + 1, polylines }
+  })
 }
 
 export interface CalibrationTile {

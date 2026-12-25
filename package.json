@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.core.json",
     "test": "vitest run",
     "test:watch": "vitest",
+    "check:profiles": "node scripts/check-profiles.mjs",
     "build": "vite build",
     "preview": "vite preview"
   },
@@ -20,6 +21,7 @@
     "@mantine/core": "^9.9.2",
     "@mantine/hooks": "^9.9.2",
     "@tabler/icons-react": "^3.62.0",
+    "clipper2-ts": "^3.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"

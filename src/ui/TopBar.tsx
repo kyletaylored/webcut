@@ -17,6 +17,7 @@ import {
   IconDownload,
   IconFileImport,
   IconFolderOpen,
+  IconLink,
   IconLayoutSidebarRight,
   IconMoon,
   IconPlayerPlay,
@@ -29,7 +30,7 @@ import {
   type Icon,
 } from '@tabler/icons-react'
 import { useEffect, useRef, useState, type ComponentPropsWithoutRef } from 'react'
-import { downloadHpgl, downloadProject } from '../app/files'
+import { downloadHpgl, downloadProject, shareProject } from '../app/files'
 import { sampleCommand, testCutCommand } from '../app/sample'
 import { isBusy, serial, useSerial } from '../app/serial'
 import { toggleSimulation } from '../app/simulation'
@@ -117,6 +118,9 @@ function ProjectMenu() {
             <Menu.Item leftSection={<IconDeviceFloppy size={16} />} onClick={downloadProject}>
               Save as .webcut.json
             </Menu.Item>
+            <Menu.Item leftSection={<IconLink size={16} />} onClick={() => void shareProject()}>
+              Copy share link
+            </Menu.Item>
           </Menu.Dropdown>
         </Menu>
       )}
@@ -203,13 +207,13 @@ export function TopBar() {
             <IconArrowForwardUp size={17} stroke={1.7} />
           </ActionIcon>
         </Tooltip>
-        <FileButton resetRef={resetImport} accept=".svg,image/svg+xml" onChange={pick(resetImport)}>
+        <FileButton resetRef={resetImport} accept=".svg,.png,.jpg,.jpeg,.webp,image/svg+xml" onChange={pick(resetImport)}>
           {(props) => (
             <BarButton
               main
               icon={IconFileImport}
-              label="Import SVG"
-              hint="Import an SVG, or drop one on the mat"
+              label="Import"
+              hint="Import an SVG or image, or drop one on the mat"
               onClick={props.onClick}
             />
           )}
@@ -241,6 +245,7 @@ export function TopBar() {
         <BarButton
           icon={IconPlayerPlay}
           label="Simulate"
+          hint="Simulate the cut (S)"
           variant={simulating ? 'light' : 'default'}
           aria-pressed={simulating}
           onClick={toggleSimulation}
@@ -249,7 +254,7 @@ export function TopBar() {
           icon={IconDownload}
           label="Export .hpgl"
           disabled={!canCut}
-          onClick={downloadHpgl}
+          onClick={() => downloadHpgl()}
         />
         <BarButton
           main

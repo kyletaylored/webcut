@@ -30,7 +30,7 @@ const paths: Polyline[] = [
 const inverted: MachineProfile = {
   ...defaultProfile,
   axes: { swapXY: true, invertX: true, invertY: true },
-  origin: { alignment: 'laser', offsetMm: { x: 3, y: 2 } },
+  origin: { corner: 'front-right', alignment: 'laser', offsetMm: { x: 3, y: 2 } },
 }
 
 describe('buildTimeline', () => {
@@ -39,7 +39,7 @@ describe('buildTimeline', () => {
     ['inverted and offset', inverted],
   ])('matches the compiled HPGL move for move: %s', (_, profile) => {
     const timeline = buildTimeline(paths, profile)
-    const toMachine = createAxisMapper(profile, jobFeedLength(paths, profile))
+    const toMachine = createAxisMapper(profile, jobFeedLength(paths))
     const moves = Array.from(timeline.x, (x, i) => ({
       ...toMachine({ x, y: timeline.y[i]! }),
       cutting: timeline.cutting[i] === 1,

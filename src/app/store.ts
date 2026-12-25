@@ -9,26 +9,44 @@ import {
   type History,
   type RecipePatch,
 } from '../core/commands'
+import {
+  addEdit,
+  removeEdit as removeEditPatch,
+  updateEdit as updateEditPatch,
+  type NewEdit,
+} from '../core/authoring'
+import type { BooleanOp } from '../core/booleanOps'
 import { estimateStreamSeconds } from '../core/diagnostics'
+import { computeBounds } from '../core/geometry'
 import type { CutJob } from '../core/pipeline'
 import {
   buildProjectJob,
   canReorder,
   countJobPoints,
   createProject,
+  editArtwork,
   loadArtwork,
   MAX_JOB_POINTS,
   parseProject,
   PROJECT_EXTENSION,
   type Artwork,
   type Project,
+  type RasterSource,
 } from '../core/project'
-import { ValidationError, type MachineProfile } from '../core/recipe'
+import { detectCoverage, encodeCoverage } from '../core/rasterContour'
+import {
+  parseMachineProfile,
+  ValidationError,
+  type ArtworkEdit,
+  type MachineProfile,
+  type NestSettings,
+} from '../core/recipe'
 import { buildTimeline, type Timeline } from '../core/simulate'
 import { SvgImportError } from '../core/svgImport'
 import { defaultProfile, findProfile } from '../drivers/profiles'
 import { createStore, useStore } from './createStore'
-import { SAMPLE_NAME, sampleCommand, sampleSource, TEST_CUT_NAME } from './sample'
+import { decodeImage } from './raster'
+import { SAMPLE_NAME, sampleCommand, sampleSource, SWEEP_NAME, TEST_CUT_NAME } from './sample'
 
 // Machine settings ---------------------------------------------------------
 
@@ -111,9 +129,44 @@ export function saveSettings(
   }
 }
 
+// Machine profiles ---------------------------------------------------------
+
+const PROFILES_KEY = 'webcut.profiles.v1'
+
+/** Profiles the user made or changed. One with a built-in id replaces the built-in. */
+export function loadProfiles(storage: TextStorage | null = browserStorage()): MachineProfile[] {
+  let saved: unknown
+  try {
+    saved = JSON.parse(storage?.getItem(PROFILES_KEY) ?? '[]')
+  } catch {
+    return []
+  }
+  if (!Array.isArray(saved)) return []
+  return saved.flatMap((value) => {
+    try {
+      return [parseMachineProfile(value)]
+    } catch {
+      return []
+    }
+  })
+}
+
+/** Returns false when the browser would not store them. */
+export function storeProfiles(
+  profiles: readonly MachineProfile[],
+  storage: TextStorage | null = browserStorage(),
+): boolean {
+  try {
+    storage?.setItem(PROFILES_KEY, JSON.stringify(profiles))
+    return storage !== null
+  } catch {
+    return false
+  }
+}
+
 // Studio state -------------------------------------------------------------
 
-export type InspectorTab = 'job' | 'recipe' | 'diagnostics'
+export type InspectorTab = 'job' | 'edit' | 'passes' | 'recipe' | 'diagnostics'
 
 export interface Notice {
   readonly id: number
@@ -125,6 +178,10 @@ export interface Notice {
 export interface StudioState {
   readonly history: History
   readonly settings: MachineSettings
+  /** The user's own machine profiles. */
+  readonly profiles: readonly MachineProfile[]
+  /** Ids of the selected paths. The first is the base when combining them. */
+  readonly selection: readonly string[]
   readonly transformTool: boolean
   readonly showTravel: boolean
   readonly showOrder: boolean
@@ -132,7 +189,7 @@ export interface StudioState {
   readonly inspectorOpen: boolean
   readonly inspectorTab: InspectorTab
   readonly logOpen: boolean
-  readonly dialog: 'send' | 'connect' | null
+  readonly dialog: 'send' | 'connect' | 'profiles' | null
   readonly notices: readonly Notice[]
   /** Changes when the view should frame new content. */
   readonly fitRequest: { readonly id: number; readonly target: 'mat' | 'job' }
@@ -143,9 +200,12 @@ function initialProject(): Project {
 }
 
 function initialState(): StudioState {
+  const profiles = loadProfiles()
   return {
     history: createHistory(initialProject()),
-    settings: loadSettings(defaultProfile),
+    settings: loadSettings(findProfile(defaultProfile.id, profiles)!),
+    profiles,
+    selection: [],
     transformTool: true,
     showTravel: true,
     showOrder: false,
@@ -178,14 +238,44 @@ function memoLast<A extends readonly unknown[], R>(compute: (...args: A) => R): 
   }
 }
 
-const artworkFor = memoLast(loadArtwork)
+const sourceFor = memoLast(loadArtwork)
 
-export function selectArtwork(project: Project): Artwork {
-  return artworkFor(project.source, project.recipe.import.chordToleranceMm)
+// The listed values are the cache key, so moving the job does not redo its edits.
+const editedFor = memoLast(
+  (
+    source: Artwork,
+    edits: Project['recipe']['edits'],
+    layers: Project['recipe']['layers'],
+    chordToleranceMm: number,
+    scaleX: number,
+    scaleY: number,
+  ): Artwork =>
+    editArtwork(source, {
+      edits,
+      layers,
+      import: { chordToleranceMm },
+      transform: { scaleX, scaleY, rotateDeg: 0, mirrorX: false },
+    }),
+)
+
+/** The project's artwork with its edits applied. */
+export function selectArtwork({ source, recipe }: Project): Artwork {
+  const { chordToleranceMm } = recipe.import
+  const { scaleX, scaleY } = recipe.transform
+  const loaded = sourceFor(source, chordToleranceMm)
+  return editedFor(loaded, recipe.edits, recipe.layers, chordToleranceMm, scaleX, scaleY)
 }
 
 export function selectProfile(project: Project): MachineProfile {
-  return findProfile(project.recipe.profileId) ?? defaultProfile
+  const { profiles } = studio.get()
+  return (
+    findProfile(project.recipe.profileId, profiles) ?? findProfile(defaultProfile.id, profiles)!
+  )
+}
+
+/** The usable width: the loaded roll, or the machine's reach if that is less. */
+export function selectRollWidth(project: Project): number {
+  return Math.min(project.rollWidthMm, selectProfile(project).media.cuttingWidthMm)
 }
 
 export interface StudioJob extends CutJob {
@@ -208,9 +298,23 @@ const jobFor = memoLast(
     placement: Project['recipe']['placement'],
     blade: Project['recipe']['blade'],
     optimize: Project['recipe']['optimize'],
+    nest: Project['recipe']['nest'],
+    layers: Project['recipe']['layers'],
+    passes: Project['recipe']['passes'],
   ): StudioJob => {
     const base = studio.get().history.present
-    const recipe = { ...base.recipe, transform, grid, weeding, placement, blade, optimize }
+    const recipe = {
+      ...base.recipe,
+      transform,
+      grid,
+      weeding,
+      placement,
+      blade,
+      optimize,
+      nest,
+      layers,
+      passes,
+    }
     const project = { ...base, recipe, rollWidthMm }
     const job = buildProjectJob(artwork, project, profile)
     return {
@@ -233,6 +337,9 @@ export function selectJob(project: Project): StudioJob {
     recipe.placement,
     recipe.blade,
     recipe.optimize,
+    recipe.nest,
+    recipe.layers,
+    recipe.passes,
   )
 }
 
@@ -294,7 +401,7 @@ export function dispatch(command: Command, mergeKey = ''): boolean {
       throw new Error('That is too much detail for one job. Use fewer copies or simpler artwork.')
     }
     lastEdit = { key: mergeKey, at: now }
-    studio.set({ history: next })
+    studio.set({ history: next, ...(command.type === 'load-artwork' ? { selection: [] } : {}) })
     reloadSettings(history.present, next.present)
     return true
   } catch (error) {
@@ -325,6 +432,182 @@ function travelHistory(step: (history: History) => History): void {
 export const undoEdit = () => travelHistory(undo)
 export const redoEdit = () => travelHistory(redo)
 
+// Machines -----------------------------------------------------------------
+
+/** Switches machine. A roll that filled the old one, or is too wide, fills the new one. */
+export function chooseProfile(profileId: string): boolean {
+  const { history, profiles } = studio.get()
+  const { rollWidthMm } = history.present
+  const before = selectProfile(history.present).media.cuttingWidthMm
+  const after = findProfile(profileId, profiles)?.media.cuttingWidthMm
+  if (after === undefined) return false
+  const refill = rollWidthMm === before || rollWidthMm > after
+  return dispatch({ type: 'set-profile', profileId, ...(refill ? { rollWidthMm: after } : {}) })
+}
+
+function replaceProfiles(profiles: readonly MachineProfile[], changedId: string): void {
+  const before = findProfile(changedId, studio.get().profiles)
+  studio.set({ profiles })
+  if (!storeProfiles(profiles)) {
+    notify('warning', 'This browser did not save the profile', 'It lasts until you close the page. Export it to keep it.')
+  }
+  const after = findProfile(changedId, profiles)
+  const pacing = (p: MachineProfile | undefined) => JSON.stringify(p && [p.serial, p.streaming])
+  // Connection settings saved earlier would otherwise hide the profile's new ones.
+  if (after && pacing(before) !== pacing(after)) saveSettings(after, profileSettings(after))
+  studio.set({ settings: loadSettings(selectProfile(studio.get().history.present)) })
+}
+
+/** Adds a profile, or replaces the one with the same id. */
+export function saveProfile(profile: MachineProfile): void {
+  const { profiles } = studio.get()
+  const known = profiles.some((other) => other.id === profile.id)
+  replaceProfiles(
+    known ? profiles.map((other) => (other.id === profile.id ? profile : other)) : [...profiles, profile],
+    profile.id,
+  )
+}
+
+/** Deletes one of the user's profiles, which restores a built-in with the same id. */
+export function removeProfile(id: string): void {
+  const { profiles, history } = studio.get()
+  const left = profiles.filter((profile) => profile.id !== id)
+  if (!findProfile(id, left)) {
+    if (history.present.recipe.profileId === id) chooseProfile(defaultProfile.id)
+    // Undo must not bring back a machine whose settings are gone.
+    const forget = (project: Project): Project =>
+      project.recipe.profileId === id
+        ? { ...project, recipe: { ...project.recipe, profileId: defaultProfile.id } }
+        : project
+    const { past, present, future } = studio.get().history
+    const steps = (list: History['past']) =>
+      list.map((step) => ({ ...step, project: forget(step.project) }))
+    studio.set({ history: { past: steps(past), present: forget(present), future: steps(future) } })
+  }
+  replaceProfiles(left, id)
+}
+
+// Artwork edits ------------------------------------------------------------
+
+/** Selected paths that still exist, in the order they were picked. */
+export function selectSelection(state: StudioState): readonly string[] {
+  return selectionFor(state.selection, selectArtwork(state.history.present))
+}
+
+const selectionFor = memoLast((selection: readonly string[], artwork: Artwork) => {
+  const known = new Set(artwork.polylines.map((line) => line.id))
+  return selection.filter((id) => known.has(id))
+})
+
+export const useSelection = () => useStudio(selectSelection)
+
+/** Selects one path, or adds and removes paths one at a time. */
+export function pickPath(id: string | null, toggle: boolean): void {
+  const selection = selectSelection(studio.get())
+  if (id === null) studio.set({ selection: toggle ? selection : [] })
+  else if (!toggle) studio.set({ selection: [id] })
+  else {
+    const without = selection.filter((other) => other !== id)
+    studio.set({ selection: without.length < selection.length ? without : [...selection, id] })
+  }
+}
+
+function applyNewEdit(label: string, edit: NewEdit): boolean {
+  const { id, patch } = addEdit(studio.get().history.present.recipe, edit)
+  const applied = editRecipe(label, patch)
+  if (applied) studio.set({ selection: [id] })
+  return applied
+}
+
+/** Combines the selected paths into one shape. The first one picked is the base. */
+export function combineSelection(op: BooleanOp): boolean {
+  const paths = [...selectSelection(studio.get())]
+  return paths.length >= 2 && applyNewEdit(op, { type: 'boolean', op, paths })
+}
+
+/** Draws a border around the selection, or around everything. */
+export function outlineSelection(offsetMm = 2): boolean {
+  const paths = [...selectSelection(studio.get())]
+  return applyNewEdit('outline', { type: 'outline', paths, offsetMm, keep: true })
+}
+
+export function addShape(shape: 'ellipse' | 'rect'): boolean {
+  return applyNewEdit(shape === 'ellipse' ? 'add circle' : 'add rectangle', {
+    type: 'shape',
+    shape,
+    rightMm: 0,
+    upMm: 0,
+    widthMm: 10,
+    heightMm: 10,
+    cornerMm: 0,
+  })
+}
+
+export function changeEdit(edit: ArtworkEdit, mergeKey: string): boolean {
+  const { recipe } = studio.get().history.present
+  return editRecipe('edit settings', updateEditPatch(recipe, edit), `${edit.id}/${mergeKey}`)
+}
+
+export function removeEdit(id: string): boolean {
+  return editRecipe('remove edit', removeEditPatch(studio.get().history.present.recipe, id))
+}
+
+/**
+ * Changes how the image is traced. Shapes are known by their order, so this warns
+ * when layers or edits may now apply to different ones.
+ */
+export function editImage(label: string, patch: Partial<RasterSource>, mergeKey?: string): boolean {
+  const trace = () => {
+    const { source, recipe } = studio.get().history.present
+    return sourceFor(source, recipe.import.chordToleranceMm).polylines
+  }
+  const before = trace()
+  const { recipe } = studio.get().history.present
+  if (!dispatch({ type: 'edit-raster', label, patch }, mergeKey)) return false
+  const named = [
+    ...recipe.layers.flatMap((layer) => layer.paths),
+    ...recipe.edits.flatMap((edit) => (edit.type === 'shape' ? [] : edit.paths)),
+  ].some((id) => id.startsWith('p'))
+  if (named && patch.widthMm === undefined && !sameShapes(before, trace())) {
+    notify(
+      'warning',
+      'The image now has different shapes',
+      'Check your layers and edits, because they may apply to other shapes than before.',
+    )
+  }
+  return true
+}
+
+/** True when both lists hold roughly the same shapes in the same order. */
+function sameShapes(a: Artwork['polylines'], b: Artwork['polylines']): boolean {
+  return (
+    a.length === b.length &&
+    a.every((line, i) => {
+      const before = computeBounds([line])
+      const after = computeBounds([b[i]!])
+      if (!before || !after) return before === after
+      const reach = Math.max(1, Math.min(before.width, before.height) / 4)
+      return (['minX', 'minY', 'maxX', 'maxY'] as const).every(
+        (side) => Math.abs(before[side] - after[side]) <= reach,
+      )
+    })
+  )
+}
+
+export function editNest(label: string, patch: Partial<NestSettings>, mergeKey?: string): boolean {
+  return editRecipe(label, { nest: patch }, mergeKey)
+}
+
+/** Turns auto-nesting on, starting from as many copies as the grid had. */
+export function toggleNest(): boolean {
+  const { nest, grid } = studio.get().history.present.recipe
+  if (nest.enabled) return editNest('auto-nest', { enabled: false })
+  const copies = nest.copies > 1 ? nest.copies : Math.min(500, grid.rows * grid.columns)
+  return editNest('auto-nest', { enabled: true, copies })
+}
+
+// Settings and files -------------------------------------------------------
+
 export function updateSettings(change: Partial<MachineSettings>): void {
   const profile = selectProfile(studio.get().history.present)
   const settings = sanitizeSettings({ ...studio.get().settings, ...change }, profile)
@@ -335,21 +618,75 @@ export function updateSettings(change: Partial<MachineSettings>): void {
 /** Loads artwork or a whole project, then frames it. */
 export function loadAndFit(command: Command): boolean {
   const loaded = dispatch(command)
-  if (loaded) requestFit(command.type === 'load-artwork' && command.name === TEST_CUT_NAME ? 'job' : 'mat')
+  if (loaded) requestFit(command.type === 'load-artwork' && [TEST_CUT_NAME, SWEEP_NAME].includes(command.name ?? '') ? 'job' : 'mat')
   return loaded
 }
 
-const MAX_SVG_MB = 20
+const MAX_ARTWORK_MB = 20
 /** Larger than the SVG limit, because a project holds its SVG as escaped text. */
 const MAX_PROJECT_MB = 64
-const BUILT_IN_NAMES = [SAMPLE_NAME, TEST_CUT_NAME, 'Untitled job']
+const BUILT_IN_NAMES = [SAMPLE_NAME, TEST_CUT_NAME, SWEEP_NAME, 'Untitled job']
+
+/** Keeps a name the user chose. Replaces a built-in one with the file's. */
+function renameAfter(fileName: string): { name?: string } {
+  const { name } = studio.get().history.present.recipe
+  const stem = fileName.replace(/\.[a-z]+$/i, '').trim().slice(0, 200)
+  return BUILT_IN_NAMES.includes(name) && stem !== '' ? { name: stem } : {}
+}
+
+/** Images carry no reliable size, so assume 96 dots per inch, up to this length. */
+const MAX_IMAGE_MM = 150
+
+/** Traces the subject of an image and gives it a die-cut border. */
+export async function importImage(fileName: string, file: Blob): Promise<boolean> {
+  try {
+    const { image, originalWidth, originalHeight } = await decodeImage(file)
+    const coverage = detectCoverage(image)
+    const mmPerPx = Math.min(25.4 / 96, MAX_IMAGE_MM / Math.max(originalWidth, originalHeight))
+    const source = {
+      kind: 'raster',
+      fileName: fileName.slice(0, 500),
+      widthPx: image.width,
+      heightPx: image.height,
+      coverage: encodeCoverage(coverage),
+      widthMm: Number((originalWidth * mmPerPx).toFixed(2)),
+      threshold: 0.5,
+      holes: false,
+      minAreaMm2: 1,
+    } as const
+    if (sourceFor(source, studio.get().history.present.recipe.import.chordToleranceMm).polylines.length === 0) {
+      notify(
+        'error',
+        `No clear subject in ${fileName}`,
+        'Use an image with a transparent or plain background.',
+      )
+      return false
+    }
+    const loaded = loadAndFit({
+      type: 'load-artwork',
+      source,
+      layout: {
+        placement: { xMm: 10, yMm: 10 },
+        edits: [{ type: 'outline', id: 'e1', paths: [], offsetMm: 2, keep: false }],
+      },
+      ...renameAfter(fileName),
+    })
+    if (loaded) {
+      notify('info', `Traced ${fileName}`, 'It has a 2 mm border. Change its size and border under Edit.')
+    }
+    return loaded
+  } catch (error) {
+    notify('error', `Could not import ${fileName}`, explain(error))
+    return false
+  }
+}
 
 export function importSvgText(fileName: string, svg: string): boolean {
   const project = studio.get().history.present
   const source = { kind: 'svg', fileName: fileName.slice(0, 500), svg } as const
   let artwork: Artwork
   try {
-    artwork = artworkFor(source, project.recipe.import.chordToleranceMm)
+    artwork = sourceFor(source, project.recipe.import.chordToleranceMm)
   } catch (error) {
     if (!(error instanceof SvgImportError)) throw error
     notify('error', `Could not import ${fileName}`, error.message)
@@ -363,15 +700,11 @@ export function importSvgText(fileName: string, svg: string): boolean {
     )
     return false
   }
-  // Keep a name the user chose. Replace a built-in one with the file's.
-  const baseName = fileName.replace(/\.svg$/i, '').trim().slice(0, 200)
-  const rename = BUILT_IN_NAMES.includes(project.recipe.name) && baseName !== ''
-  const layout = { placement: { xMm: 10, yMm: 10 } }
   const loaded = loadAndFit({
     type: 'load-artwork',
     source,
-    layout,
-    ...(rename ? { name: baseName } : {}),
+    layout: { placement: { xMm: 10, yMm: 10 } },
+    ...renameAfter(fileName),
   })
   if (loaded && artwork.warnings.length > 0) {
     notify('warning', `Imported ${fileName} with changes`, artwork.warnings.join(' '))
@@ -379,11 +712,23 @@ export function importSvgText(fileName: string, svg: string): boolean {
   return loaded
 }
 
-export function openProjectText(fileName: string, text: string): boolean {
+/**
+ * Opens project file text. With `anyMachine`, a project for a machine that is not
+ * set up here opens on the current one instead of being refused.
+ */
+export function openProjectText(
+  fileName: string,
+  text: string,
+  { anyMachine = false }: { readonly anyMachine?: boolean } = {},
+): boolean {
   try {
-    const project = parseProject(text)
-    if (!findProfile(project.recipe.profileId)) {
-      throw new Error(`It uses a machine profile that is not installed: ${project.recipe.profileId}`)
+    let project = parseProject(text)
+    const wanted = project.recipe.profileId
+    if (!findProfile(wanted, studio.get().profiles)) {
+      if (!anyMachine) throw new Error(`It uses a machine profile that is not installed: ${wanted}`)
+      const { id, name } = selectProfile(studio.get().history.present)
+      project = applyCommand(project, { type: 'set-profile', profileId: id })
+      notify('warning', 'Made for another machine', `"${wanted}" is not set up here, so this uses ${name}.`)
     }
     // Make sure the artwork can be read before replacing anything.
     selectArtwork(project)
@@ -394,16 +739,22 @@ export function openProjectText(fileName: string, text: string): boolean {
   }
 }
 
-/** Opens an SVG or a project file, from the picker or dropped on the page. */
+const IMAGE_FILE = /\.(png|jpe?g|webp)$/i
+
+/** Opens an SVG, an image or a project file, from the picker or dropped on the page. */
 export async function openFile(file: File): Promise<void> {
   const isProject = /\.json$/i.test(file.name)
-  const limit = isProject ? MAX_PROJECT_MB : MAX_SVG_MB
+  const limit = isProject ? MAX_PROJECT_MB : MAX_ARTWORK_MB
   if (file.size > limit * 1024 * 1024) {
     notify('error', `${file.name} is too large`, `The limit is ${limit} MB.`)
     return
   }
+  if (IMAGE_FILE.test(file.name)) {
+    await importImage(file.name, file)
+    return
+  }
   if (!isProject && !/\.svg$/i.test(file.name) && file.type !== 'image/svg+xml') {
-    notify('error', `Cannot open ${file.name}`, `Use an .svg or ${PROJECT_EXTENSION} file.`)
+    notify('error', `Cannot open ${file.name}`, `Use an .svg, .png or ${PROJECT_EXTENSION} file.`)
     return
   }
   let text: string

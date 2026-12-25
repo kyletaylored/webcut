@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "hpgl-flatbed-pen",
+  "name": "Compact flatbed or pen plotter, 400 x 280 mm",
+  "language": "hpgl",
+  "media": { "cuttingWidthMm": 400, "maxFeedMm": 280 },
+  "axes": { "swapXY": false, "invertX": false, "invertY": false },
+  "origin": { "corner": "front-left", "alignment": "blade", "offsetMm": { "x": 0, "y": 0 } },
+  "hpgl": { "unitsPerMm": 40, "maxPointsPerCommand": 32 },
+  "serial": {
+    "baudRate": 9600,
+    "supportedBaudRates": [1200, 2400, 4800, 9600, 19200],
+    "dataBits": 8,
+    "stopBits": 1,
+    "parity": "none",
+    "flowControl": "hardware",
+    "supportedFlowControls": ["none", "hardware"]
+  },
+  "streaming": { "chunkSizeBytes": 64, "interChunkDelayMs": 35 },
+  "blade": { "offsetMm": 0 }
+}

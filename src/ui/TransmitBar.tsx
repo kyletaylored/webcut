@@ -1,4 +1,4 @@
-import { Button, Progress, Text } from '@mantine/core'
+import { Button, Progress, Text, Tooltip } from '@mantine/core'
 import { IconPlayerPause, IconPlayerPlay, IconPlayerStopFilled } from '@tabler/icons-react'
 import { isBusy, serial, useSerial } from '../app/serial'
 
@@ -29,14 +29,16 @@ export function TransmitBar() {
       >
         {paused ? 'Resume' : 'Pause'}
       </Button>
-      <Button
-        size="xs"
-        color="red"
-        leftSection={<IconPlayerStopFilled size={14} />}
-        onClick={serial.stop}
-      >
-        {stopping ? 'Force stop' : 'Stop'}
-      </Button>
+      <Tooltip label={stopping ? 'Close the port without lifting the blade' : 'Stop and lift the blade (Esc)'}>
+        <Button
+          size="xs"
+          color="red"
+          leftSection={<IconPlayerStopFilled size={14} />}
+          onClick={serial.stop}
+        >
+          {stopping ? 'Force stop' : 'Stop'}
+        </Button>
+      </Tooltip>
     </div>
   )
 }

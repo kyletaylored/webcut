@@ -12,6 +12,7 @@ describe('recipe', () => {
           "offsetMm": null,
           "overcutMm": 0.5,
         },
+        "edits": [],
         "grid": {
           "columns": 1,
           "gapXMm": 5,
@@ -21,12 +22,29 @@ describe('recipe', () => {
         "import": {
           "chordToleranceMm": 0.025,
         },
+        "layers": [
+          {
+            "id": "artwork",
+            "name": "Artwork",
+            "paths": [],
+          },
+        ],
         "name": "Untitled job",
+        "nest": {
+          "copies": 1,
+          "enabled": false,
+          "method": "contour",
+          "rotate": true,
+          "separateParts": false,
+          "sheetLengthMm": null,
+          "spacingMm": 3,
+        },
         "optimize": {
           "mergeCollinear": true,
           "mergeToleranceMm": 0.005,
           "reorder": true,
         },
+        "passes": [],
         "placement": {
           "xMm": 1,
           "yMm": 1,
@@ -54,6 +72,11 @@ describe('recipe', () => {
     `)
   })
 
+  it('reads recipes saved before edits, nesting, layers and passes existed', () => {
+    const { edits, nest, layers, passes, ...old } = parseRecipe({ grid: { columns: 3 } })
+    expect(parseRecipe(old)).toEqual({ ...old, edits, nest, layers, passes })
+  })
+
   it('survives a JSON round trip', () => {
     const recipe = parseRecipe({ grid: { columns: 3 }, blade: { offsetMm: 0.3 } })
     expect(parseRecipe(JSON.parse(JSON.stringify(recipe)))).toEqual(recipe)
@@ -66,6 +89,14 @@ describe('recipe', () => {
     [{ blade: { offsetMm: Number.NaN } }, 'blade.offsetMm'],
     [{ weedBox: true }, 'weedBox'],
     [{ schemaVersion: 2 }, 'schemaVersion'],
+    [{ passes: [{ id: 'a', name: 'A', layers: ['border'] }] }, 'There is no layer "border"'],
+    [{ layers: [] }, 'layers'],
+    [{ layers: [{ id: 'weeding', name: 'Mine' }] }, 'built in'],
+    [
+      { edits: [{ type: 'outline', id: 'e1' }, { type: 'outline', id: 'e1' }] },
+      '"e1" is used twice',
+    ],
+    [{ edits: [{ type: 'boolean', id: 'e1', op: 'union', paths: ['p0'] }] }, 'edits.0.paths'],
   ])('rejects %j and names the problem', (input, text) => {
     expect(() => parseRecipe(input)).toThrow(ValidationError)
     expect(() => parseRecipe(input)).toThrow(text)

@@ -17,6 +17,12 @@ export interface Polyline {
   /** Closed polylines do not repeat their first point at the end. */
   readonly closed: boolean
   readonly role: PolylineRole
+  /** Names the path so edits, layers and selections can refer to it. */
+  readonly id?: string
+  /** Cut layer. Weeding cuts are always on the weeding layer. */
+  readonly layer?: string
+  /** Replaces the blade offset of the pass, for calibration tiles. */
+  readonly bladeOffsetMm?: number
 }
 
 export interface Bounds {

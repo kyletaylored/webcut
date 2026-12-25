@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { computeBounds } from '../core/geometry'
 import { layoutJob, transformArtwork } from '../core/layout'
-import { parseRecipe, type CutRecipeInput } from '../core/recipe'
+import { parseRecipe, type CutRecipeInput, type OriginCorner } from '../core/recipe'
 import { closed, square } from './helpers'
 
 const layout = (input: CutRecipeInput, art = [square(10)]) => layoutJob(art, parseRecipe(input))
@@ -103,11 +103,33 @@ describe('layoutJob', () => {
     expect(art).toEqual(before)
   })
 
+  it('keeps artwork upright and near the origin for every origin corner', () => {
+    // An L whose foot points to larger x and y.
+    const art = [closed([0, 0], [10, 0], [10, 2], [2, 2], [2, 20], [0, 20])]
+    const foot = (corner: OriginCorner) => {
+      const { polylines, bounds, firstCopy } = layoutJob(
+        art,
+        parseRecipe({ grid: { columns: 2 }, placement: { xMm: 5, yMm: 5 } }),
+        { corner },
+      )
+      expect(bounds).toMatchObject({ minX: 5, minY: 5, width: 25, height: 20 })
+      expect(firstCopy).toMatchObject({ minX: 5, minY: 5, width: 10, height: 20 })
+      const { x, y } = polylines[0]!.points[0]!
+      return [x, y]
+    }
+    expect(foot('front-right')).toEqual([5, 5])
+    expect(foot('front-left')).toEqual([15, 5])
+    expect(foot('back-right')).toEqual([5, 25])
+    expect(foot('back-left')).toEqual([15, 25])
+  })
+
   it('returns an empty layout for no artwork', () => {
     expect(layout({ weeding: { box: { enabled: true } } }, [])).toEqual({
       polylines: [],
       bounds: null,
       copies: 0,
+      firstCopy: null,
+      unplaced: 0,
     })
   })
 })
