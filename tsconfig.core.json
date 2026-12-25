@@ -1,0 +1,7 @@
+{
+  // Compiles the engine without DOM types: any use of document, window or
+  // navigator in these files is a type error.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "lib": ["ES2023"], "types": [] },
+  "include": ["src/core", "src/drivers/hpgl.ts", "src/drivers/profiles.ts"]
+}
