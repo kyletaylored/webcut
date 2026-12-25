@@ -25,6 +25,8 @@ export interface DiagnosticsInput {
   /** Paths as the machine will move, used for bounds and size. */
   readonly toolpath: readonly Polyline[]
   readonly profile: MachineProfile
+  /** Width of the loaded roll, when it is narrower than the machine can cut. */
+  readonly rollWidthMm?: number
   readonly microSegmentMm?: number
 }
 
@@ -50,33 +52,43 @@ export function estimateHpglBytes(toolpath: readonly Polyline[], profile: Machin
   return compileHpgl(toolpath, profile).byteLength
 }
 
-export function estimateStreamSeconds(bytes: number, profile: MachineProfile): number {
-  const { serial, streaming } = profile
-  const parityBits = serial.parity === 'none' ? 0 : 1
-  const bitsPerByte = 1 + serial.dataBits + parityBits + serial.stopBits
-  const chunks = Math.ceil(bytes / streaming.chunkSizeBytes)
-  const pauses = Math.max(0, chunks - 1)
-  return (bytes * bitsPerByte) / serial.baudRate + (pauses * streaming.interChunkDelayMs) / 1000
+/** Bits on the wire for each byte: start, data, parity and stop. */
+export function bitsPerByte(
+  serial: Pick<MachineProfile['serial'], 'dataBits' | 'parity' | 'stopBits'>,
+): number {
+  return 1 + serial.dataBits + (serial.parity === 'none' ? 0 : 1) + serial.stopBits
 }
 
-function overshoot(line: Polyline, profile: MachineProfile): string[] {
+export function estimateStreamSeconds(
+  bytes: number,
+  profile: Pick<MachineProfile, 'serial' | 'streaming'>,
+): number {
+  const { serial, streaming } = profile
+  const chunks = Math.ceil(bytes / streaming.chunkSizeBytes)
+  const pauses = Math.max(0, chunks - 1)
+  return (bytes * bitsPerByte(serial)) / serial.baudRate + (pauses * streaming.interChunkDelayMs) / 1000
+}
+
+/** Sides are named as seen from the front of the machine, with the origin at front right. */
+function overshoot(line: Polyline, profile: MachineProfile, rollWidthMm: number): string[] {
   const b = computeBounds([line])
   if (!b) return []
   const { x, y } = profile.origin.offsetMm
   const { cuttingWidthMm, maxFeedMm } = profile.media
+  const width = Math.min(cuttingWidthMm, rollWidthMm)
   const sides: [string, number][] = [
-    ['left', -(b.minX + x)],
-    ['right', b.maxX + x - cuttingWidthMm],
-    ['start', -(b.minY + y)],
+    ['right', -(b.minX + x)],
+    ['left', b.maxX + x - width],
+    ['front', -(b.minY + y)],
   ]
-  if (maxFeedMm !== null) sides.push(['end', b.maxY + y - maxFeedMm])
+  if (maxFeedMm !== null) sides.push(['back', b.maxY + y - maxFeedMm])
   return sides
     .filter(([, by]) => by > BOUNDS_EPSILON_MM)
     .map(([side, by]) => `${side} edge by ${by.toFixed(2)} mm`)
 }
 
 export function runDiagnostics(input: DiagnosticsInput): DiagnosticsReport {
-  const { design, toolpath, profile, microSegmentMm = 0.05 } = input
+  const { design, toolpath, profile, rollWidthMm = Infinity, microSegmentMm = 0.05 } = input
   const diagnostics: Diagnostic[] = []
 
   if (!toolpath.some((line) => line.points.length > 1)) {
@@ -100,7 +112,7 @@ export function runDiagnostics(input: DiagnosticsInput): DiagnosticsReport {
       })
       return
     }
-    const sides = overshoot(line, profile)
+    const sides = overshoot(line, profile, rollWidthMm)
     if (sides.length > 0) {
       diagnostics.push({
         code: 'out-of-bounds',

@@ -22,6 +22,7 @@ export function buildCutJob(
   artwork: readonly Polyline[],
   recipe: CutRecipe,
   profile: MachineProfile,
+  options: { readonly rollWidthMm?: number } = {},
 ): CutJob {
   const layout = layoutJob(artwork, recipe)
   const { optimize, blade } = recipe
@@ -48,7 +49,7 @@ export function buildCutJob(
       })
     : design
 
-  const report = runDiagnostics({ design, toolpath, profile })
+  const report = runDiagnostics({ design, toolpath, profile, ...options })
   const output = report.estimatedBytes === null ? null : compileHpgl(toolpath, profile)
   return { layout, design, toolpath, report, output }
 }

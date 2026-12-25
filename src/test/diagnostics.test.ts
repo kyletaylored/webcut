@@ -32,7 +32,7 @@ describe('runDiagnostics', () => {
     expect(report.hasErrors).toBe(true)
     expect(report.diagnostics[0]).toMatchObject({
       code: 'out-of-bounds',
-      message: 'Path 1 passes the right edge by 0.50 mm.',
+      message: 'Path 1 passes the left edge by 0.50 mm.',
     })
     expect(codes([square(10, -1, 0)])).toEqual(['out-of-bounds'])
     expect(codes([square(10, 0, -1)])).toEqual(['out-of-bounds'])
@@ -46,6 +46,15 @@ describe('runDiagnostics', () => {
       origin: { alignment: 'laser', offsetMm: { x: -5, y: 0 } },
     }
     expect(codes([square(10, 1, 1)], shifted)).toEqual(['out-of-bounds'])
+  })
+
+  it('limits the job to a narrower roll', () => {
+    const paths = [square(10, 495, 1)]
+    const run = (rollWidthMm: number) =>
+      runDiagnostics({ design: paths, toolpath: paths, profile: defaultProfile, rollWidthMm })
+    expect(run(500).hasErrors).toBe(true)
+    expect(run(600).hasErrors).toBe(false)
+    expect(runDiagnostics({ design: paths, toolpath: paths, profile: defaultProfile, rollWidthMm: 5000 }).hasErrors).toBe(false)
   })
 
   it('flags open artwork but not weeding lines', () => {

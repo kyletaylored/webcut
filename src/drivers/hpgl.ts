@@ -45,31 +45,51 @@ export function axesMirrorOutput(axes: MachineProfile['axes']): boolean {
   return flips % 2 === 0
 }
 
-/** Bounds are not enforced here: run diagnostics before sending a job. */
-export function compileHpgl(polylines: readonly Polyline[], profile: HpglProfile): HpglOutput {
+/** The job's furthest feed position, which inverted feed axes measure from. */
+export function jobFeedLength(polylines: readonly Polyline[], profile: HpglProfile): number {
   let feedLength = 0
   for (const line of polylines) {
-    for (const p of line.points) {
-      if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) {
-        throw new RangeError('Cannot compile a path with non-finite coordinates')
-      }
-      feedLength = Math.max(feedLength, p.y + profile.origin.offsetMm.y)
+    for (const p of line.points) feedLength = Math.max(feedLength, p.y + profile.origin.offsetMm.y)
+  }
+  return feedLength
+}
+
+export interface MachineMove {
+  readonly at: Point
+  /** Whole machine units. */
+  readonly unit: Point
+}
+
+/**
+ * The positions one path visits, skipping steps too small to move the machine.
+ * A path with fewer than two positions is not cut.
+ */
+export function machineMoves(line: Polyline, toMachine: (p: Point) => Point): MachineMove[] {
+  const moves: MachineMove[] = []
+  for (const at of tracePoints(line)) {
+    const unit = toMachine(at)
+    const last = moves[moves.length - 1]?.unit
+    if (!last || last.x !== unit.x || last.y !== unit.y) moves.push({ at, unit })
+  }
+  return moves
+}
+
+/** Bounds are not enforced here: run diagnostics before sending a job. */
+export function compileHpgl(polylines: readonly Polyline[], profile: HpglProfile): HpglOutput {
+  for (const line of polylines) {
+    if (!line.points.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))) {
+      throw new RangeError('Cannot compile a path with non-finite coordinates')
     }
   }
 
-  const toMachine = createAxisMapper(profile, feedLength)
+  const toMachine = createAxisMapper(profile, jobFeedLength(polylines, profile))
   const perCommand = profile.hpgl.maxPointsPerCommand
   const commands = ['IN', 'PA', 'SP1']
   let pathCount = 0
   let droppedPaths = 0
 
   for (const line of polylines) {
-    const coords: string[] = []
-    for (const p of tracePoints(line)) {
-      const unit = toMachine(p)
-      const pair = `${unit.x},${unit.y}`
-      if (pair !== coords[coords.length - 1]) coords.push(pair)
-    }
+    const coords = machineMoves(line, toMachine).map(({ unit }) => `${unit.x},${unit.y}`)
     if (coords.length < 2) {
       droppedPaths++
       continue
