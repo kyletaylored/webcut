@@ -132,10 +132,12 @@ changing the schema in `src/core/recipe.ts`, regenerate that file with
 `npm run check:profiles -- --write-schema`. To check your own profile, pass its
 path: `npm run check:profiles -- my-cutter.json`.
 
-## Contributing
+## Contributing and releases
 
-Keep code, docs, fixtures and interface text vendor-neutral: no third-party
-brand names, product names or logos.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to propose a change, make a
+release and deploy the site. [CHANGELOG.md](CHANGELOG.md) lists what changed in
+each version. The studio shows its version in the status bar and in **About
+webcut**.
 
 ## License
 

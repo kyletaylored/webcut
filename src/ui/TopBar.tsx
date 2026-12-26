@@ -17,6 +17,7 @@ import {
   IconDownload,
   IconFileImport,
   IconFolderOpen,
+  IconInfoCircle,
   IconLink,
   IconLayoutSidebarRight,
   IconMoon,
@@ -105,8 +106,8 @@ function ProjectMenu() {
       {(props) => (
         <Menu position="bottom-start" shadow="md">
           <Menu.Target>
-            <Tooltip label="Open or save the project">
-              <ActionIcon variant="subtle" color="gray" size={30} aria-label="Project file">
+            <Tooltip label="Project and app menu">
+              <ActionIcon variant="subtle" color="gray" size={30} aria-label="Project and app menu">
                 <IconChevronDown size={16} />
               </ActionIcon>
             </Tooltip>
@@ -120,6 +121,13 @@ function ProjectMenu() {
             </Menu.Item>
             <Menu.Item leftSection={<IconLink size={16} />} onClick={() => void shareProject()}>
               Copy share link
+            </Menu.Item>
+            <Menu.Divider />
+            <Menu.Item
+              leftSection={<IconInfoCircle size={16} />}
+              onClick={() => studio.set({ dialog: 'about' })}
+            >
+              About webcut
             </Menu.Item>
           </Menu.Dropdown>
         </Menu>

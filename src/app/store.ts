@@ -189,7 +189,7 @@ export interface StudioState {
   readonly inspectorOpen: boolean
   readonly inspectorTab: InspectorTab
   readonly logOpen: boolean
-  readonly dialog: 'send' | 'connect' | 'profiles' | null
+  readonly dialog: 'send' | 'connect' | 'profiles' | 'about' | null
   readonly notices: readonly Notice[]
   /** Changes when the view should frame new content. */
   readonly fitRequest: { readonly id: number; readonly target: 'mat' | 'job' }

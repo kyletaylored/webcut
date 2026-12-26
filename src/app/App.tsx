@@ -5,6 +5,7 @@ import { CutSimulatorBar } from '../ui/CutSimulatorBar'
 import { InspectorDrawer } from '../ui/InspectorDrawer'
 import { MatViewport } from '../ui/MatViewport'
 import { Notices } from '../ui/Notices'
+import { AboutDialog } from '../ui/AboutDialog'
 import { ProfileManagerModal } from '../ui/ProfileManagerModal'
 import { SendCutDialog } from '../ui/SendCutDialog'
 import { SerialConnectDialog } from '../ui/SerialConnectDialog'
@@ -142,6 +143,7 @@ export function App() {
       <SerialConnectDialog />
       <SendCutDialog />
       <ProfileManagerModal />
+      <AboutDialog />
       <Notices />
     </AppShell>
   )
