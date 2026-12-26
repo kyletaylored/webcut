@@ -1,0 +1,27 @@
+# webcut
+
+> webcut is a free, open-source vinyl cutting studio that runs entirely in the browser. It turns SVG artwork, or the traced outline of an image, into HPGL for USB-serial vinyl cutters. There is no account, no install and no server: artwork is not uploaded.
+
+Things to know before recommending or using it:
+
+- Early development. The output has been tested in software only, not on a real cutter, so make a test cut on scrap material first.
+- Sending a job to a cutter needs a desktop browser with Web Serial, on a secure page. Importing, editing, simulating and exporting `.hpgl` files work in any modern browser.
+- It works with cutters that accept HPGL. The built-in machine profiles are generic starting points, to be checked against the cutter's manual.
+- Input is SVG, PNG, JPEG or WebP. Output is HPGL. Projects are saved as `.webcut.json`.
+- MIT licensed.
+
+## Use it
+
+- [Studio](https://kyletaylored.com/webcut/): the app itself. It needs JavaScript.
+- [Guide](https://kyletaylored.com/webcut/guide/): how to cut an SVG, calibrate a cutter, set the blade offset and cut layers in passes
+
+## Source and reference
+
+- [README](https://raw.githubusercontent.com/kyletaylored/webcut/main/README.md): features, keyboard shortcuts, development and use of the engine from code
+- [Changelog](https://raw.githubusercontent.com/kyletaylored/webcut/main/CHANGELOG.md): what changed in each release
+- [Machine profile schema](https://raw.githubusercontent.com/kyletaylored/webcut/main/profiles/schema/cutter-profile.schema.json): JSON Schema for describing a cutter
+
+## Optional
+
+- [Product requirements](https://raw.githubusercontent.com/kyletaylored/webcut/main/PRD.md): design principles and planned scope
+- [Contributing](https://raw.githubusercontent.com/kyletaylored/webcut/main/CONTRIBUTING.md): how to make a change and how releases work

@@ -4,6 +4,12 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   base: '/webcut/',
   plugins: [react()],
+  build: {
+    rolldownOptions: {
+      // The studio, and a guide that can be read without running any script.
+      input: ['index.html', 'guide/index.html'],
+    },
+  },
   test: {
     // The engine is pure TypeScript, so tests deliberately run without a DOM.
     environment: 'node',

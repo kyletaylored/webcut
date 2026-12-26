@@ -80,6 +80,9 @@ body {
 }
 
 .wordmark {
+  margin: 0;
+  font-size: inherit;
+  line-height: inherit;
   font-weight: 650;
   letter-spacing: -0.02em;
 }

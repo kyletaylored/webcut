@@ -8,6 +8,13 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- A [guide](https://kyletaylored.com/webcut/guide/) to preparing artwork, calibrating a cutter and sending a job, linked from the status bar and the About dialog
+- An icon, and a title and picture when a link to webcut is shared
+- A short description of webcut while the studio loads, or when scripts are off
+- A sitemap and an `llms.txt` summary, so that search engines and AI assistants can describe webcut correctly
+
 ## [0.1.0] - 2026-12-25
 
 The first tagged release, and the baseline for later entries. The output has

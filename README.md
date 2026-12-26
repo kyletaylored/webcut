@@ -8,6 +8,9 @@ built and tested in software, but the output has not been tried on a real
 machine. Make a test cut on scrap material first. See [PRD.md](PRD.md) for the
 plan.
 
+[Open the studio](https://kyletaylored.com/webcut/) or
+[read the guide](https://kyletaylored.com/webcut/guide/).
+
 ## What it does
 
 - Imports SVG artwork, by picker or drag and drop, as millimetre paths
@@ -131,6 +134,19 @@ The format is described by `profiles/schema/cutter-profile.schema.json`. After
 changing the schema in `src/core/recipe.ts`, regenerate that file with
 `npm run check:profiles -- --write-schema`. To check your own profile, pass its
 path: `npm run check:profiles -- my-cutter.json`.
+
+## Pages and search
+
+The build has two pages: the studio, and a guide in `guide/index.html` that is
+plain HTML, because many crawlers and AI assistants do not run scripts. When you
+add a page or change what webcut can do, update these with it:
+
+- the title, description and canonical address in the page's own `<head>`
+- `public/sitemap.xml`, which lists every page
+- `public/llms.txt`, a short summary for AI assistants
+
+Tests check that they agree. `robots.txt` only works at the root of a domain, so
+it cannot be set from this repository.
 
 ## Contributing and releases
 

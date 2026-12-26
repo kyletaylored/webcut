@@ -3,12 +3,86 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="Open-source, browser-native HPGL vinyl cutting studio" />
-    <link rel="icon" href="data:," />
-    <title>webcut</title>
+    <title>Free Online Vinyl Cutting Software: SVG to HPGL | webcut</title>
+    <meta
+      name="description"
+      content="Turn SVG artwork into HPGL and send it to a USB vinyl cutter from your browser. Free and open source, with no install, no account and no uploads."
+    />
+    <link rel="canonical" href="https://kyletaylored.com/webcut/" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="describedby" href="/llms.txt" type="text/markdown" />
+    <meta name="theme-color" content="#161b1e" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="webcut" />
+    <meta property="og:url" content="https://kyletaylored.com/webcut/" />
+    <meta property="og:title" content="webcut: a vinyl cutting studio in your browser" />
+    <meta
+      property="og:description"
+      content="Turn SVG artwork into HPGL and send it to a USB vinyl cutter. Free, open source, and nothing is uploaded."
+    />
+    <meta property="og:image" content="https://kyletaylored.com/webcut/social-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The webcut studio with six badges laid out on a vinyl roll" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "webcut",
+        "url": "https://kyletaylored.com/webcut/",
+        "description": "An open-source vinyl cutting studio that runs in the browser and turns SVG artwork into HPGL for USB-serial cutters.",
+        "applicationCategory": "DesignApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires JavaScript. Sending to a cutter requires Web Serial.",
+        "image": "https://kyletaylored.com/webcut/social-card.png",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": 0, "priceCurrency": "USD" },
+        "license": "https://opensource.org/license/mit",
+        "softwareHelp": { "@type": "WebPage", "url": "https://kyletaylored.com/webcut/guide/" },
+        "sameAs": "https://github.com/kyletaylored/webcut"
+      }
+    </script>
+    <style>
+      .intro {
+        max-width: 34rem;
+        margin: 18vh auto 0;
+        padding: 0 1.5rem;
+        font: 1rem/1.6 system-ui, -apple-system, 'Segoe UI', sans-serif;
+        color: #b3bbc0;
+      }
+      .intro h1 {
+        font-size: 1.5rem;
+        line-height: 1.3;
+        color: #e8ecee;
+      }
+      .intro a {
+        color: #66d4df;
+      }
+      html:has(.intro),
+      body:has(.intro) {
+        background: #101416;
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Shown until the studio starts, and to readers that do not run scripts. -->
+    <div id="root">
+      <main class="intro">
+        <h1>webcut: a vinyl cutting studio in your browser</h1>
+        <p>
+          Import SVG artwork or trace an image, lay it out on the roll, simulate the cut, then send
+          HPGL to a USB vinyl cutter or save it as a file. It is free and open source, and your
+          artwork is not uploaded anywhere.
+        </p>
+        <p>
+          <a href="guide/">Read the guide</a> or
+          <a href="https://github.com/kyletaylored/webcut">see the source code</a>.
+        </p>
+        <noscript><p>The studio needs JavaScript. Turn it on to start cutting.</p></noscript>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
