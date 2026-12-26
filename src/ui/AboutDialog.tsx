@@ -22,7 +22,8 @@ export function AboutDialog() {
           ))}
         </Group>
         <Text size="xs" c="dimmed">
-          Released under the MIT License.
+          Released under the MIT License, with no warranty. You are responsible for your cutter: stay
+          with it while it runs.
         </Text>
       </Stack>
     </Modal>

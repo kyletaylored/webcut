@@ -7,7 +7,13 @@ export default defineConfig({
   build: {
     rolldownOptions: {
       // The studio, and pages that can be read without running any script.
-      input: ['index.html', 'guide/index.html', 'faq/index.html'],
+      input: [
+        'index.html',
+        'guide/index.html',
+        'faq/index.html',
+        'privacy/index.html',
+        'terms/index.html',
+      ],
     },
   },
   test: {

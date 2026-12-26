@@ -5,7 +5,7 @@ const SITE = 'https://kyletaylored.com/webcut/'
 
 /** Text files by path from the root of the repository. */
 const texts = import.meta.glob<string>(
-  ['/index.html', '/guide/index.html', '/faq/index.html', '/public/*.{txt,xml}', '/*.md', '/profiles/schema/*.json'],
+  ['/index.html', '/{guide,faq,privacy,terms}/index.html', '/public/*.{txt,xml}', '/*.md', '/profiles/schema/*.json'],
   { query: '?raw', import: 'default', eager: true },
 )
 const read = (path: string) => texts[`/${path}`]!
@@ -17,6 +17,8 @@ const pages = [
   { file: 'index.html', url: SITE },
   { file: 'guide/index.html', url: `${SITE}guide/` },
   { file: 'faq/index.html', url: `${SITE}faq/` },
+  { file: 'privacy/index.html', url: `${SITE}privacy/` },
+  { file: 'terms/index.html', url: `${SITE}terms/` },
 ]
 
 const attribute = (html: string, pattern: RegExp) => pattern.exec(html)?.[1]

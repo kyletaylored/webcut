@@ -138,9 +138,10 @@ path: `npm run check:profiles -- my-cutter.json`.
 
 ## Pages and search
 
-The build has the studio, a guide in `guide/index.html` and answers to common
-questions in `faq/index.html`. Those two are plain HTML styled by
-`src/ui/page.css`, because many crawlers and AI assistants do not run scripts.
+Besides the studio, the build has a guide, answers to common questions, a
+privacy policy and terms of use, in `guide/`, `faq/`, `privacy/` and `terms/`.
+They are plain HTML styled by `src/ui/page.css`, because many crawlers and AI
+assistants do not run scripts.
 When you add a page or change what webcut can do, update these with it:
 
 - the title, description and canonical address in the page's own `<head>`
@@ -150,8 +151,11 @@ When you add a page or change what webcut can do, update these with it:
 The tour for new users is in `src/app/tour.ts`. Each step points at the element
 with that `data-tour` name, so keep the attribute when you move a control.
 
-Tests check that they agree. `robots.txt` only works at the root of a domain, so
-it cannot be set from this repository.
+Tests check that they agree. If webcut starts to store, send or load something
+new, update the privacy policy and its date by hand.
+
+`robots.txt` only works at the root of a domain, so it cannot be set from this
+repository.
 
 ## Contributing and releases
 

@@ -12,6 +12,7 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A short tour of the studio, offered on the first visit and always in the menu beside the project name
 - A page of [questions and answers](https://kyletaylored.com/webcut/faq/)
+- A [privacy policy](https://kyletaylored.com/webcut/privacy/) and [terms of use](https://kyletaylored.com/webcut/terms/), linked from the About dialog and the guide
 
 ## [0.2.0] - 2026-12-25
 
