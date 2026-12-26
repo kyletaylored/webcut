@@ -2,7 +2,7 @@ import { Button, CloseButton, Group, ScrollArea, Text } from '@mantine/core'
 import { IconTerminal2 } from '@tabler/icons-react'
 import { useEffect, useRef } from 'react'
 import { useStore } from '../app/createStore'
-import { versionLabel } from '../app/about'
+import { guideUrl, versionLabel } from '../app/about'
 import { useSerial } from '../app/serial'
 import { cursor } from '../app/simulation'
 import { studio, useJob, useStudio } from '../app/store'
@@ -47,6 +47,17 @@ export function StatusBar() {
         onClick={() => studio.set({ logOpen: !logOpen })}
       >
         Log
+      </Button>
+      <Button
+        component="a"
+        href={guideUrl}
+        target="_blank"
+        size="compact-xs"
+        variant="subtle"
+        color="gray"
+        className="optional"
+      >
+        Guide
       </Button>
       <Button
         size="compact-xs"

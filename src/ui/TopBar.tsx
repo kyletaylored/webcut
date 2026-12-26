@@ -187,7 +187,7 @@ export function TopBar() {
   return (
     <div className="topbar">
       <div className="topbar-group topbar-start">
-        <span className="wordmark">webcut</span>
+        <h1 className="wordmark">webcut</h1>
         <ProjectName />
         <ProjectMenu />
       </div>
