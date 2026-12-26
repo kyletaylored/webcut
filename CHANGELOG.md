@@ -22,6 +22,7 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The Edit tab lists edits like layers, newest on top of the imported artwork, with the settings of each folded away. The tab shows how many there are, and a new edit opens there
 - A shape used by a later edit, such as the circle behind a cutout, can still be selected and moved
+- Projects with added shapes that are saved in this version do not open in v0.2.0 or earlier. Older projects still open here
 
 ### Fixed
 
