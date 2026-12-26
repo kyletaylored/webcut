@@ -290,7 +290,8 @@ export function TopBar() {
           hint={busy ? 'A job is already being sent' : 'Review and send this job'}
           variant="filled"
           disabled={busy}
-          onClick={() => studio.set({ dialog: 'send' })}
+          // Everything is sent, so show all of it behind the dialog.
+          onClick={() => studio.set({ dialog: 'send', isolated: false })}
         />
         <Tooltip label={dark ? 'Use light colors' : 'Use dark colors'}>
           <ActionIcon

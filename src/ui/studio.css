@@ -258,6 +258,13 @@ body {
   stroke-width: 3;
 }
 
+/* A shape that a later edit used up */
+.job .ghost {
+  stroke: var(--picked);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
 .job .travel,
 .sim .travel {
   stroke: var(--travel);
@@ -332,6 +339,16 @@ body {
   stroke-width: 1.5;
 }
 
+.selection.shape,
+.handle.shape {
+  stroke: var(--picked);
+  stroke-opacity: 1;
+}
+
+.middle {
+  stroke: var(--muted);
+}
+
 .handle-target {
   fill: transparent;
 }
@@ -350,6 +367,11 @@ body {
   border-radius: var(--mantine-radius-sm);
   background: var(--surface);
   font-size: var(--mantine-font-size-sm);
+}
+
+/* For information, not a warning */
+.stage-banner.calm {
+  border-color: var(--cut);
 }
 
 .stage-dock {
@@ -436,6 +458,74 @@ body {
 .inspector-section {
   padding: 14px 16px;
   border-bottom: 1px solid var(--line);
+}
+
+.edit-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--mantine-radius-sm);
+  overflow: hidden;
+}
+
+.edit-row + .edit-row {
+  border-top: 1px solid var(--line);
+}
+
+.edit-row[data-selected] {
+  box-shadow: inset 3px 0 var(--picked);
+  background: color-mix(in srgb, var(--picked) 12%, transparent);
+}
+
+.edit-row.source {
+  color: var(--muted);
+}
+
+.edit-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+}
+
+.edit-head > svg {
+  flex: none;
+}
+
+.source .edit-head {
+  padding-left: 38px;
+}
+
+.edit-name {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 0;
+  font-size: var(--mantine-font-size-sm);
+  white-space: nowrap;
+}
+
+.edit-name > :first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.edit-summary {
+  flex: 1 0 auto;
+  color: var(--muted);
+  font-size: var(--mantine-font-size-xs);
+  text-align: right;
+}
+
+.edit-chevron[data-open] {
+  rotate: 90deg;
+}
+
+.edit-settings {
+  padding: 4px 10px 12px;
 }
 
 .code-view {

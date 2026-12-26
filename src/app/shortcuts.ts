@@ -2,10 +2,10 @@
 import { isTyping } from '../ui/typing'
 import { serial } from './serial'
 import { toggleSimulation } from './simulation'
-import { redoEdit, requestFit, studio, undoEdit } from './store'
+import { redoEdit, requestFit, setIsolated, studio, undoEdit } from './store'
 import { endTour, tour } from './tour'
 
-export type Shortcut = 'undo' | 'redo' | 'fit-job' | 'fit-mat' | 'simulate' | 'escape'
+export type Shortcut = 'undo' | 'redo' | 'fit-job' | 'fit-mat' | 'simulate' | 'isolate' | 'escape'
 
 type KeyPress = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>
 
@@ -18,7 +18,8 @@ export function shortcutFor(press: KeyPress): Shortcut | null {
   }
   if (key === 'escape') return 'escape'
   if (key === 'f') return press.shiftKey ? 'fit-mat' : 'fit-job'
-  return key === 's' && !press.shiftKey ? 'simulate' : null
+  if (press.shiftKey) return null
+  return key === 's' ? 'simulate' : key === 'i' ? 'isolate' : null
 }
 
 /** Dialogs, menus and drags have their own use for Escape. */
@@ -38,7 +39,8 @@ function onKeyDown(event: KeyboardEvent): void {
       // Stopping twice forces the port shut with the blade down. Only the button does that.
       serial.stop()
     } else if (tour.get().step !== null) endTour()
-    else studio.set({ selection: [] })
+    else if (studio.get().selection.length > 0) studio.set({ selection: [] })
+    else setIsolated(false)
     return
   }
   if (isTyping(event.target)) return
@@ -53,6 +55,7 @@ function onKeyDown(event: KeyboardEvent): void {
   if (event.repeat || somethingOpen()) return
   event.preventDefault()
   if (shortcut === 'simulate') toggleSimulation()
+  else if (shortcut === 'isolate') setIsolated(!studio.get().isolated)
   else requestFit(shortcut === 'fit-job' ? 'job' : 'mat')
 }
 

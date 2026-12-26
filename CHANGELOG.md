@@ -12,6 +12,20 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - A short tour of the studio, offered on the first visit and always in the menu beside the project name
 - A page of [questions and answers](https://kyletaylored.com/webcut/faq/)
+- Added circles and rectangles can be moved, resized and turned on the mat with the mouse, or nudged with the arrow keys
+- **Show one copy** hides the other copies while you edit, and leaves the job unchanged
+- A right-click menu on the mat
+- Rotation for added shapes, and a button to duplicate one
+- Delete removes the selected edits
+
+### Changed
+
+- The Edit tab lists edits like layers, newest on top of the imported artwork, with the settings of each folded away. The tab shows how many there are, and a new edit opens there
+- A shape used by a later edit, such as the circle behind a cutout, can still be selected and moved
+
+### Fixed
+
+- Moving or resizing a shape past the edge of the artwork no longer pushes the rest of the job along the mat
 
 ## [0.2.0] - 2026-12-25
 

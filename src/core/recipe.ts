@@ -94,6 +94,8 @@ export const editSchema = z.discriminatedUnion('type', [
     widthMm: z.number().positive().max(10_000),
     heightMm: z.number().positive().max(10_000),
     cornerMm: nonNegativeMm.max(5000).default(0),
+    /** Turn about its own centre, clockwise as the artwork reads upright. */
+    rotateDeg: z.number().min(-360).max(360).default(0),
   }),
 ])
 

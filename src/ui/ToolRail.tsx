@@ -4,6 +4,7 @@ import {
   IconBorderCorners,
   IconBorderOuter,
   IconFlipVertical,
+  IconBoxMultiple1,
   IconGridDots,
   IconLayersIntersect2,
   IconLayersSubtract,
@@ -23,6 +24,7 @@ import {
   editRecipe,
   outlineSelection,
   requestFit,
+  setIsolated,
   studio,
   toggleNest,
   useArtwork,
@@ -61,8 +63,6 @@ function RailButton({ icon: Glyph, label, active, disabled, onClick }: RailButto
   )
 }
 
-const showEdits = () => studio.set({ inspectorOpen: true, inspectorTab: 'edit' })
-
 /** Boolean operations and outlines. The Edit tab has their settings. */
 function EditTools() {
   const artwork = useArtwork()
@@ -96,7 +96,7 @@ function EditTools() {
       <RailButton
         icon={IconBorderCorners}
         label={selection.length > 0 ? 'Outline the selection' : 'Outline everything with a border'}
-        onClick={() => outlineSelection() && showEdits()}
+        onClick={() => outlineSelection()}
       />
       <Menu position="right-start" withArrow shadow="md">
         <Menu.Target>
@@ -107,8 +107,8 @@ function EditTools() {
           </Tooltip>
         </Menu.Target>
         <Menu.Dropdown>
-          <Menu.Item onClick={() => addShape('ellipse') && showEdits()}>Circle</Menu.Item>
-          <Menu.Item onClick={() => addShape('rect') && showEdits()}>Rectangle</Menu.Item>
+          <Menu.Item onClick={() => addShape('ellipse')}>Circle</Menu.Item>
+          <Menu.Item onClick={() => addShape('rect')}>Rectangle</Menu.Item>
         </Menu.Dropdown>
       </Menu>
     </>
@@ -118,6 +118,7 @@ function EditTools() {
 export function ToolRail() {
   const { transform, weeding, grid, nest } = useProject().recipe
   const transformTool = useStudio((s) => s.transformTool)
+  const isolated = useStudio((s) => s.isolated)
   const showOrder = useStudio((s) => s.showOrder)
   const showTravel = useStudio((s) => s.showTravel)
   const copies = nest.enabled ? 1 : grid.rows * grid.columns
@@ -130,6 +131,12 @@ export function ToolRail() {
         label="Select and transform: click a path, or drag, scale and rotate"
         active={transformTool}
         onClick={() => studio.set({ transformTool: !transformTool })}
+      />
+      <RailButton
+        icon={IconBoxMultiple1}
+        label={isolated ? 'Go back to the whole job (I)' : 'Show one copy on its own to edit it (I)'}
+        active={isolated}
+        onClick={() => setIsolated(!isolated)}
       />
       <Popover position="right-start" withArrow trapFocus shadow="md" width={250}>
         <Popover.Target>
