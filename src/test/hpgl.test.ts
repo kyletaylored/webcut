@@ -43,7 +43,7 @@ describe('compileHpgl', () => {
   })
 
   it('splits long paths without losing or repeating points', () => {
-    const profile = { ...defaultProfile, hpgl: { unitsPerMm: 40, maxPointsPerCommand: 2 } }
+    const profile = { ...defaultProfile, hpgl: { ...defaultProfile.hpgl, maxPointsPerCommand: 2 } }
     const line = open([0, 0], [0, 1], [0, 2], [0, 3])
     expect(moves(compileHpgl([line], profile).hpgl)).toBe('PU0,0;PD40,0,80,0;PD120,0;')
   })

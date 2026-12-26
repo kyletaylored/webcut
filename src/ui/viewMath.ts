@@ -132,6 +132,7 @@ export interface JobDrawing {
 
 export function drawJob(
   timeline: Timeline,
+  /** Weeding and blade alignment cuts, which are drawn apart from the artwork. */
   isWeed: (path: number) => boolean,
   outOfBounds: ReadonlySet<number>,
 ): JobDrawing {

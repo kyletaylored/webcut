@@ -10,7 +10,8 @@ export interface Point {
   readonly y: number
 }
 
-export type PolylineRole = 'artwork' | 'weed'
+/** `align` is the short cut that points the blade before a job. It is not part of the design. */
+export type PolylineRole = 'artwork' | 'weed' | 'align'
 
 export interface Polyline {
   readonly points: readonly Point[]

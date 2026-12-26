@@ -56,8 +56,17 @@ function turnBetween(from: number, to: number): number {
 /**
  * Converts one tip path to the holder path that cuts it. The result is always an
  * open polyline, because the holder does not finish where it started.
+ *
+ * The blade keeps pointing the way it last cut while it is lifted. Given that
+ * angle as `startHeading`, the holder comes down where the tip lands exactly on
+ * the start and turns it from there. Without it, the blade is taken to point the
+ * right way already.
  */
-export function compensatePolyline(line: Polyline, blade: BladeSettings): Polyline {
+export function compensatePolyline(
+  line: Polyline,
+  blade: BladeSettings,
+  startHeading: number | null = null,
+): Polyline {
   const tolerance = blade.arcToleranceMm ?? DEFAULT_ARC_TOLERANCE_MM
   const offset = line.bladeOffsetMm ?? blade.offsetMm
   const tip = tipPath(line, blade.overcutMm)
@@ -70,7 +79,8 @@ export function compensatePolyline(line: Polyline, blade: BladeSettings): Polyli
   })
 
   const out: Point[] = []
-  let heading: number | null = null
+  let heading = startHeading
+  if (heading !== null) out.push(ahead(tip[0]!, heading))
   for (let i = 0; i + 1 < tip.length; i++) {
     const from = tip[i]!
     const to = tip[i + 1]!
@@ -84,6 +94,40 @@ export function compensatePolyline(line: Polyline, blade: BladeSettings): Polyli
     heading = next
   }
   return { ...line, points: dedupePoints(out, false), closed: false }
+}
+
+/** The angle the blade points at after a compensated path, in radians. */
+export function endHeading(toolpath: Polyline): number | null {
+  const to = toolpath.points[toolpath.points.length - 1]
+  const from = toolpath.points[toolpath.points.length - 2]
+  return from && to ? Math.atan2(to.y - from.y, to.x - from.x) : null
+}
+
+/** Clear space between the alignment cut's tip and the job, at the least. */
+const ALIGN_CLEARANCE_MM = 0.1
+
+/**
+ * A short straight holder move in the empty margin between the origin and the
+ * job. The blade swings into line behind it, whichever way it pointed before.
+ * `from` is the first position the machine can reach. Returns null when neither
+ * margin is wide enough to keep the blade off the job.
+ */
+export function alignmentCut(job: Bounds, offsetMm: number, from: Point): Polyline | null {
+  // The angle left over shrinks by e with every offset travelled.
+  const length = Math.max(3, 12 * offsetMm)
+  // Until it has swung round, the tip can be one offset to either side.
+  const gapIn = (margin: number): number | null => {
+    const gap = Math.max(offsetMm + ALIGN_CLEARANCE_MM, Math.min(offsetMm + 1, margin / 2))
+    return gap <= margin ? gap : null
+  }
+  const line = (a: Point, b: Point): Polyline => ({ role: 'align', closed: false, points: [a, b] })
+  const x = Math.max(job.minX, from.x)
+  const y = Math.max(job.minY, from.y)
+  const gapY = gapIn(job.minY - from.y)
+  if (gapY !== null) return line({ x, y: job.minY - gapY }, { x: x + length, y: job.minY - gapY })
+  const gapX = gapIn(job.minX - from.x)
+  if (gapX !== null) return line({ x: job.minX - gapX, y }, { x: job.minX - gapX, y: y + length })
+  return null
 }
 
 export function compensatePolylines(

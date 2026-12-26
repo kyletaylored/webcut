@@ -153,6 +153,8 @@ const recipeShape = z.strictObject({
       offsetMm: z.number().min(0).max(5).nullable().default(null),
       /** Distance to keep cutting past the start of a closed path. */
       overcutMm: z.number().min(0).max(20).default(0.5),
+      /** Point the blade with a short cut beside the job, then turn it into every path's start. */
+      alignStart: z.boolean().default(true),
     })
     .prefault({}),
   optimize: z
@@ -204,6 +206,9 @@ export type OriginCorner = (typeof CORNERS)[number]
 
 const flowControl = z.enum(['none', 'hardware'])
 
+/** Commanded size over measured size. Anything further out is a wrong units setting. */
+const sizeCorrection = z.number().min(0.8).max(1.25).default(1)
+
 export const machineProfileSchema = z
   .strictObject({
     schemaVersion: z.literal(1),
@@ -235,6 +240,9 @@ export const machineProfileSchema = z
     hpgl: z.strictObject({
       unitsPerMm: z.number().positive().max(1000),
       maxPointsPerCommand: z.int().min(1).max(1000),
+      /** Multiply distances across the roll and along the feed, to correct a measured cut. */
+      scaleAcross: sizeCorrection,
+      scaleFeed: sizeCorrection,
     }),
     serial: z.strictObject({
       baudRate: z.int().positive(),

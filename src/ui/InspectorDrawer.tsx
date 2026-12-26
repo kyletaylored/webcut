@@ -297,6 +297,15 @@ function JobTab() {
             onCommit={(overcutMm) => editRecipe('overcut', { blade: { overcutMm } }, 'overcut')}
           />
         </Group>
+        <Switch
+          label="Point the blade before cutting"
+          description="Makes a short cut beside the job, then turns the blade into each path's first corner"
+          checked={blade.alignStart}
+          disabled={!blade.compensate}
+          onChange={(event) =>
+            editRecipe('blade start', { blade: { alignStart: event.currentTarget.checked } })
+          }
+        />
         <NumberField
           label="Curve tolerance (mm)"
           description="Smaller follows SVG curves more closely but sends more data"
@@ -489,6 +498,7 @@ const FINDING_TITLES: Record<DiagnosticCode, string> = {
   'uncut-layer': 'Layers not cut',
   'empty-pass': 'Empty passes',
   'mixed-mirror': 'Mixed mirroring',
+  'no-blade-alignment': 'Blade not pointed first',
 }
 
 const MAX_LISTED = 8

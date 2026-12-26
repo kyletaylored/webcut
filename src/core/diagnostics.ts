@@ -14,6 +14,7 @@ export type DiagnosticCode =
   | 'uncut-layer'
   | 'empty-pass'
   | 'mixed-mirror'
+  | 'no-blade-alignment'
 
 export interface Diagnostic {
   readonly code: DiagnosticCode
@@ -39,6 +40,7 @@ export interface DiagnosticsInput {
 export interface DiagnosticsReport {
   readonly diagnostics: readonly Diagnostic[]
   readonly hasErrors: boolean
+  /** Leaves out blade alignment cuts. */
   readonly toolpathBounds: Bounds | null
   /** Null when the job has coordinates that cannot be compiled. */
   readonly estimatedBytes: number | null
@@ -161,7 +163,7 @@ export function runDiagnostics(input: DiagnosticsInput): DiagnosticsReport {
   return {
     diagnostics,
     hasErrors: diagnostics.some((d) => d.severity === 'error'),
-    toolpathBounds: computeBounds(toolpath),
+    toolpathBounds: computeBounds(toolpath.filter((line) => line.role !== 'align')),
     estimatedBytes,
     estimatedStreamSeconds:
       estimatedBytes === null ? null : estimateStreamSeconds(estimatedBytes, profile),

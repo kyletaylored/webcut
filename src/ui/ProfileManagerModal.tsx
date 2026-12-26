@@ -17,7 +17,7 @@ import {
 import { IconAlertTriangle, IconCopy, IconDownload, IconUpload } from '@tabler/icons-react'
 import { useRef, useState } from 'react'
 import { downloadProfile } from '../app/files'
-import { ALIGNMENT_MM, alignmentCommand, sweepCommand } from '../app/sample'
+import { ALIGNMENT_MM, alignmentCommand, orientationCommand, sizeTestCommand, sweepCommand } from '../app/sample'
 import { useSerial } from '../app/serial'
 import {
   chooseProfile,
@@ -41,10 +41,13 @@ import {
 import { axesMirrorOutput } from '../drivers/hpgl'
 import {
   copyProfile,
+  correctOrientation,
   correctPointerOffset,
+  correctSize,
   isBuiltIn,
   listProfiles,
   parseProfileText,
+  SEEN_SHAPES,
 } from '../drivers/profiles'
 import { NumberField } from './fields'
 
@@ -126,11 +129,19 @@ function ProfileManager() {
       <Tabs defaultValue="settings" keepMounted={false}>
         <Tabs.List mb="md">
           <Tabs.Tab value="settings">Settings</Tabs.Tab>
-          <Tabs.Tab value="alignment">Laser / origin alignment</Tabs.Tab>
+          <Tabs.Tab value="direction">Direction</Tabs.Tab>
+          <Tabs.Tab value="size">Size</Tabs.Tab>
+          <Tabs.Tab value="alignment">Pointer</Tabs.Tab>
           <Tabs.Tab value="blade">Blade offset</Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel value="settings">
           <ProfileForm key={JSON.stringify(profile)} profile={profile} />
+        </Tabs.Panel>
+        <Tabs.Panel value="direction">
+          <Direction key={JSON.stringify([profile.id, profile.axes, profile.origin.corner])} profile={profile} />
+        </Tabs.Panel>
+        <Tabs.Panel value="size">
+          <SizeCheck key={JSON.stringify([profile.id, profile.hpgl])} profile={profile} />
         </Tabs.Panel>
         <Tabs.Panel value="alignment">
           <Alignment key={JSON.stringify(profile.origin)} profile={profile} />
@@ -154,6 +165,8 @@ const CORNER_OPTIONS: { value: OriginCorner; label: string }[] = [
   { value: 'back-right', label: 'Back right' },
   { value: 'back-left', label: 'Back left' },
 ]
+
+const fromPercent = (percent: number) => Number((percent / 100).toFixed(6))
 
 function ProfileForm({ profile }: { profile: MachineProfile }) {
   const [draft, setDraft] = useState(profile)
@@ -287,6 +300,22 @@ function ProfileForm({ profile }: { profile: MachineProfile }) {
           max={1000}
           onCommit={(unitsPerMm) => update({ hpgl: { ...hpgl, unitsPerMm } })}
         />
+        <NumberField
+          label="Size correction across (%)"
+          value={hpgl.scaleAcross * 100}
+          min={80}
+          max={125}
+          step={0.1}
+          onCommit={(percent) => update({ hpgl: { ...hpgl, scaleAcross: fromPercent(percent) } })}
+        />
+        <NumberField
+          label="Size correction along feed (%)"
+          value={hpgl.scaleFeed * 100}
+          min={80}
+          max={125}
+          step={0.1}
+          onCommit={(percent) => update({ hpgl: { ...hpgl, scaleFeed: fromPercent(percent) } })}
+        />
       </SimpleGrid>
       {problem && (
         <Alert color="red" variant="light" icon={<IconAlertTriangle />}>
@@ -307,6 +336,173 @@ function ProfileForm({ profile }: { profile: MachineProfile }) {
             Save profile
           </Button>
         </Group>
+      </Group>
+    </Stack>
+  )
+}
+
+const MIRROR_HELP =
+  "A cutter's own settings can mirror its output. Check for a mirror option on its control panel first, and make sure you are looking at the side that was cut."
+
+function Direction({ profile }: { profile: MachineProfile }) {
+  const [picked, setPicked] = useState<number | null>(null)
+  const seen = picked === null ? null : SEEN_SHAPES[picked]!
+  const fixed = seen && correctOrientation(profile, seen)
+  const upright = fixed === profile
+  const mirrored = fixed !== null && !upright && axesMirrorOutput(fixed.axes, fixed.origin.corner)
+  const corner = CORNER_OPTIONS.find(({ value }) => value === fixed?.origin.corner)?.label.toLowerCase()
+  return (
+    <Stack gap="sm">
+      <Text size="sm">
+        Do this first on a new machine. It shows which way the cutter's axes run, so jobs come out the
+        right way round.
+      </Text>
+      <ol className="steps">
+        <li>
+          Set the origin with about 60 mm of clear material on every side, because the shape may land in
+          an unexpected direction. Then cut the test shape, which is 30 x 40 mm.
+          <Group mt={6}>
+            <Button
+              size="xs"
+              variant="default"
+              onClick={() => {
+                if (loadAndFit(orientationCommand)) closeDialog()
+              }}
+            >
+              Load direction test
+            </Button>
+            <Text size="xs" c="dimmed">
+              Replaces the artwork. Undo brings it back.
+            </Text>
+          </Group>
+        </li>
+        <li>Leave the material in the machine and look at the cut from the front of the cutter.</li>
+        <li>Choose the picture that matches what you see.</li>
+      </ol>
+      <SimpleGrid cols={{ base: 4, xs: 8 }} spacing="xs" role="radiogroup" aria-label="How the shape came out">
+        {SEEN_SHAPES.map(({ mirrored, turnDeg }, i) => (
+          <Button
+            key={i}
+            h={56}
+            p={4}
+            role="radio"
+            aria-checked={picked === i}
+            aria-label={`${mirrored ? 'Mirrored' : 'Not mirrored'}, ${turnDeg === 0 ? 'upright' : `turned ${turnDeg} degrees clockwise`}`}
+            variant={picked === i ? 'light' : 'default'}
+            onClick={() => setPicked(i)}
+          >
+            <svg width={40} height={40} viewBox="-22 -22 44 44" aria-hidden>
+              <path
+                d="M-15 -20H15V-11H-5V-4H8V5H-5V20H-15Z"
+                transform={`rotate(${turnDeg})${mirrored ? ' scale(-1 1)' : ''}`}
+                fill="currentColor"
+              />
+            </svg>
+          </Button>
+        ))}
+      </SimpleGrid>
+      {upright && <Text size="sm">That is right. This profile's directions need no change.</Text>}
+      {fixed && !upright && (
+        <>
+          {mirrored && (
+            <Alert color="yellow" variant="light" icon={<IconAlertTriangle />} title="This is a mirror image">
+              {MIRROR_HELP} If it still comes out like this, apply the change. Diagnostics will go on
+              warning about mirrored axes, which you can ignore for this machine.
+            </Alert>
+          )}
+          <Group justify="space-between" wrap="nowrap">
+            <Text size="sm">
+              The machine counts from its {corner} corner, with the feed on the{' '}
+              {fixed.axes.swapXY ? 'X' : 'Y'} axis. Any pointer correction will be cleared.
+            </Text>
+            <Button
+              flex="none"
+              onClick={() => {
+                saveProfile(fixed)
+                notify('info', 'Directions saved', 'Cut the test shape again to check that it is upright.')
+              }}
+            >
+              Apply
+            </Button>
+          </Group>
+        </>
+      )}
+    </Stack>
+  )
+}
+
+const SIZE_TEST_MM = 200
+
+function SizeCheck({ profile }: { profile: MachineProfile }) {
+  const { source, recipe } = useProject()
+  const { cuttingWidthMm, maxFeedMm } = profile.media
+  // Room for the square, its distance from the origin and the blade's swing.
+  const largest = Math.max(20, Math.min(SIZE_TEST_MM, Math.floor(Math.min(cuttingWidthMm, maxFeedMm ?? Infinity) - 25)))
+  const [sizeMm, setSizeMm] = useState(largest)
+  const { scaleX, scaleY } = recipe.transform
+  const loaded = source.kind === 'test-cut' && source.levels === 1 && scaleX === 1 && scaleY === 1
+  const cutMm = loaded ? source.sizeMm : null
+  const [across, setAcross] = useState<number | null>(null)
+  const [feed, setFeed] = useState<number | null>(null)
+  const { scaleAcross, scaleFeed } = profile.hpgl
+  const apply = () => {
+    if (cutMm === null) return
+    const measured = { acrossMm: across ?? cutMm, feedMm: feed ?? cutMm }
+    if (measured.acrossMm === cutMm && measured.feedMm === cutMm) {
+      notify('info', 'The size is right', 'Those measurements need no correction.')
+      return
+    }
+    try {
+      saveProfile(correctSize(profile, cutMm, measured))
+      notify('info', 'Size correction saved', 'Cut the square again to check it.')
+    } catch {
+      notify(
+        'error',
+        'That is too far out to correct',
+        'Check the measurements, then the machine units per mm under Settings.',
+      )
+    }
+  }
+  return (
+    <Stack gap="sm">
+      <Text size="sm">
+        Cut a square of a known size and measure it. Each direction gets its own correction, because
+        the rollers and the carriage can be out by different amounts.
+      </Text>
+      <Group align="end">
+        <NumberField label="Square size (mm)" value={sizeMm} min={20} max={largest} onCommit={setSizeMm} />
+        <Button
+          variant="default"
+          size="xs"
+          onClick={() => {
+            if (loadAndFit(sizeTestCommand(sizeMm))) closeDialog()
+          }}
+        >
+          Load square
+        </Button>
+        <Text size="xs" c="dimmed">
+          Larger is more accurate. Replaces the artwork.
+        </Text>
+      </Group>
+      {cutMm !== null && (
+        <>
+          <Text size="sm">Measure the {cutMm} mm square from cut line to cut line.</Text>
+          <Group grow align="end">
+            <NumberField label="Measured across the roll (mm)" value={across ?? cutMm} min={1} max={1000} step={0.1} onCommit={setAcross} />
+            <NumberField label="Measured along the feed (mm)" value={feed ?? cutMm} min={1} max={1000} step={0.1} onCommit={setFeed} />
+          </Group>
+        </>
+      )}
+      <Group justify="space-between">
+        <Text size="xs" c="dimmed">
+          Current correction:{' '}
+          <span className="mono">
+            {Number((scaleAcross * 100).toFixed(3))}% across, {Number((scaleFeed * 100).toFixed(3))}% along feed
+          </span>
+        </Text>
+        <Button disabled={cutMm === null} onClick={apply}>
+          Apply correction
+        </Button>
       </Group>
     </Stack>
   )

@@ -58,7 +58,7 @@ describe('buildCutJob', () => {
     })
     const { design } = buildCutJob([square(10)], recipe, defaultProfile)
     expect(design.map((line) => line.role)).toEqual([
-      'artwork', 'artwork', 'artwork', 'weed', 'weed', 'weed',
+      'align', 'artwork', 'artwork', 'artwork', 'weed', 'weed', 'weed',
     ])
   })
 

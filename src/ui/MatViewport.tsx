@@ -318,7 +318,7 @@ export function MatViewport() {
     [job],
   )
   const drawing = useMemo(
-    () => drawJob(job.timeline, (i) => job.toolpath[i]?.role === 'weed', outOfBounds),
+    () => drawJob(job.timeline, (i) => (job.toolpath[i]?.role ?? 'artwork') !== 'artwork', outOfBounds),
     [job, outOfBounds],
   )
 

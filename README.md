@@ -21,7 +21,10 @@ plan.
   and add weeding boxes and lines, all with undo
 - Compensates for the drag-knife blade offset and makes calibration test cuts,
   including a sweep of blade offsets
-- Keeps your own machine profiles, with import, export and pointer alignment
+- Points the blade with a short cut beside the job, so the first corners are clean
+- Keeps your own machine profiles, with import, export and calibration for
+  direction, size, pointer and blade offset
+- Sends a dry run around the edge of the job with the blade up
 - Checks for out-of-bounds, unclosed and tiny geometry
 - Simulates the job in the exact order the machine will run it
 - Streams paced HPGL to a USB-serial cutter, or exports an `.hpgl` file
@@ -32,6 +35,24 @@ over HTTPS or from localhost. Everything else works in any modern browser.
 
 Stop ends the transfer and lifts the blade, but the cutter still finishes moves
 it has already received. Use the cutter's own controls in an emergency.
+
+### Before the first cut
+
+Open **Manage and calibrate** under Job, and work through the tabs in this order
+on scrap material:
+
+1. **Direction** cuts a shape that looks different from every side. Pick the
+   picture that matches, and the profile's origin corner and axes are set for you.
+2. **Size** cuts a square to measure, and corrects each direction separately.
+3. **Pointer** makes up for the gap between the pointer and the blade.
+4. **Blade offset** cuts the same shapes with a range of offsets to compare.
+
+**Dry run** in the Send Cut dialog shows where any job will land. The
+cutter receives it in an instant, so only its own controls can interrupt it.
+
+Each pass starts with a short straight cut in the margin between the origin and
+the job. It turns the blade to a known direction. If there is no room for it,
+Diagnostics says so. Turn it off with **Point the blade before cutting**.
 
 ### How the mat is drawn
 
@@ -98,9 +119,10 @@ artwork by half a turn so that it reads upright from the front of the machine.
 ## Machine profiles
 
 Profiles live in `profiles/` and describe cutting width, origin corner, axis
-directions, serial settings, pacing, blade offset and pointer offset. They are
+directions, serial settings, pacing, blade offset, pointer offset and size
+correction. They are
 starting points for generic machines, so check them against your cutter's manual.
-If a test cut comes out mirrored or rotated, change the axis settings.
+If a cut comes out mirrored or rotated, use the direction test.
 
 In the studio, **Manage and calibrate** edits, imports and exports profiles. Your
 changes stay in the browser's storage.

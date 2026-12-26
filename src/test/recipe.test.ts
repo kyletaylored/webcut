@@ -8,6 +8,7 @@ describe('recipe', () => {
     expect(parseRecipe()).toMatchInlineSnapshot(`
       {
         "blade": {
+          "alignStart": true,
           "compensate": true,
           "offsetMm": null,
           "overcutMm": 0.5,

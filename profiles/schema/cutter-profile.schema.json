@@ -126,6 +126,18 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 1000
+        },
+        "scaleAcross": {
+          "default": 1,
+          "type": "number",
+          "minimum": 0.8,
+          "maximum": 1.25
+        },
+        "scaleFeed": {
+          "default": 1,
+          "type": "number",
+          "minimum": 0.8,
+          "maximum": 1.25
         }
       },
       "required": [

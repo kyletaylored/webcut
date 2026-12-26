@@ -17,8 +17,8 @@ export interface CheckResult {
 
 /** Largest coordinates that stay on the machine, in its own units. */
 function machineLimits({ axes, hpgl, media }: MachineProfile): { x: number; y: number } {
-  const across = Math.round(media.cuttingWidthMm * hpgl.unitsPerMm)
-  const feed = media.maxFeedMm === null ? Infinity : Math.round(media.maxFeedMm * hpgl.unitsPerMm)
+  const across = Math.round(media.cuttingWidthMm * hpgl.unitsPerMm * hpgl.scaleAcross)
+  const feed = media.maxFeedMm === null ? Infinity : Math.round(media.maxFeedMm * hpgl.unitsPerMm * hpgl.scaleFeed)
   return axes.swapXY ? { x: feed, y: across } : { x: across, y: feed }
 }
 

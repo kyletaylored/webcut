@@ -1,6 +1,7 @@
 /** Built-in artwork: the first-load sample and the test cut. */
 import type { Command } from '../core/commands'
 import type { ArtworkSource } from '../core/project'
+import orientation from './orientation-test.svg?raw'
 import badge from './sample-badge.svg?raw'
 
 export const SAMPLE_NAME = 'Sample badge'
@@ -31,6 +32,22 @@ export const sweepCommand = (range: { fromMm: number; toMm: number; steps: numbe
   type: 'load-artwork',
   name: SWEEP_NAME,
   source: { kind: 'offset-sweep', sizeMm: 15, ...range },
+  layout: { placement: { xMm: 10, yMm: 10 } },
+})
+
+/** A shape that looks different from every side and in a mirror. */
+export const orientationCommand: Command = {
+  type: 'load-artwork',
+  name: TEST_CUT_NAME,
+  source: { kind: 'svg', fileName: 'orientation-test.svg', svg: orientation },
+  layout: { placement: { xMm: 10, yMm: 10 } },
+}
+
+/** A square of a known size. Larger ones show smaller errors. */
+export const sizeTestCommand = (sizeMm: number): Command => ({
+  type: 'load-artwork',
+  name: TEST_CUT_NAME,
+  source: { kind: 'test-cut', sizeMm, insetMm: 0, levels: 1 },
   layout: { placement: { xMm: 10, yMm: 10 } },
 })
 

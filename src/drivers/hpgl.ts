@@ -1,5 +1,5 @@
 /** Compiles layout-space polylines to HPGL ASCII. No DOM or serial access. */
-import { tracePoints, type Point, type Polyline } from '../core/geometry'
+import { computeBounds, tracePoints, type Point, type Polyline } from '../core/geometry'
 import type { MachineProfile } from '../core/recipe'
 
 export type HpglProfile = Pick<MachineProfile, 'axes' | 'hpgl' | 'media' | 'origin'>
@@ -15,6 +15,7 @@ export interface CompileOptions {
 export interface HpglOutput {
   readonly hpgl: string
   readonly byteLength: number
+  /** Not counting blade alignment cuts. */
   readonly pathCount: number
   /** Paths too small to move the machine by one unit. */
   readonly droppedPaths: number
@@ -32,13 +33,15 @@ export function createAxisMapper(
 ): (p: Point) => Point {
   const { axes, hpgl, media, origin } = profile
   const across = media.cuttingWidthMm
+  const unitsAcross = hpgl.unitsPerMm * hpgl.scaleAcross
+  const unitsFeed = hpgl.unitsPerMm * hpgl.scaleFeed
   const acrossInverted = axes.swapXY ? axes.invertY : axes.invertX
   const feedInverted = axes.swapXY ? axes.invertX : axes.invertY
   return (p) => {
     const offsetAcross = p.x + origin.offsetMm.x
-    const a = Math.round((acrossInverted ? across - offsetAcross : offsetAcross) * hpgl.unitsPerMm)
+    const a = Math.round((acrossInverted ? across - offsetAcross : offsetAcross) * unitsAcross)
     const feed = (feedInverted ? feedLengthMm - p.y : p.y) + origin.offsetMm.y
-    const f = Math.round(feed * hpgl.unitsPerMm)
+    const f = Math.round(feed * unitsFeed)
     return axes.swapXY ? { x: f, y: a } : { x: a, y: f }
   }
 }
@@ -59,12 +62,14 @@ export function axesMirrorOutput(
 
 /**
  * The feed position that inverted feed axes count back from. It leaves the same
- * gap before the job as there is in the layout.
+ * gap before the job as there is in the layout. The blade alignment cut lies in
+ * that gap, so it does not count.
  */
 export function jobFeedLength(polylines: readonly Polyline[]): number {
   let first = Infinity
   let last = -Infinity
   for (const line of polylines) {
+    if (line.role === 'align') continue
     for (const p of line.points) {
       first = Math.min(first, p.y)
       last = Math.max(last, p.y)
@@ -100,6 +105,25 @@ export function compileHpgl(
   options: CompileOptions = {},
 ): HpglOutput {
   return compileGroups([{ polylines }], profile, options)
+}
+
+/**
+ * A lap around the edge of the job with the blade up, to check the origin,
+ * direction and fit before cutting. Null when there is nothing to go around.
+ */
+export function compileDryRun(toolpath: readonly Polyline[], profile: HpglProfile): string | null {
+  const bounds = computeBounds(toolpath.filter((line) => line.role !== 'align'))
+  if (!bounds || ![bounds.width, bounds.height].every(Number.isFinite)) return null
+  const { minX, minY, maxX, maxY } = bounds
+  const toMachine = createAxisMapper(profile, jobFeedLength(toolpath))
+  const lap = [
+    { x: minX, y: minY },
+    { x: maxX, y: minY },
+    { x: maxX, y: maxY },
+    { x: minX, y: maxY },
+    { x: minX, y: minY },
+  ].map(toMachine)
+  return `IN;PA;SP1;${lap.map(({ x, y }) => `PU${x},${y};`).join('')}PU0,0;SP0;`
 }
 
 export interface HpglPass {
@@ -155,7 +179,7 @@ function compileGroups(
         droppedPaths++
         continue
       }
-      pathCount++
+      if (line.role !== 'align') pathCount++
       commands.push(`PU${coords[0]}`)
       for (let i = 1; i < coords.length; i += perCommand) {
         commands.push(`PD${coords.slice(i, i + perCommand).join(',')}`)

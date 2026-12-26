@@ -1,6 +1,6 @@
 /** Runs a recipe end to end: layout, passes, ordering, blade compensation, HPGL. */
 import { compileHpgl, jobFeedLength, type HpglOutput } from '../drivers/hpgl'
-import { compensatePolyline } from './bladeOffset'
+import { alignmentCut, compensatePolyline, endHeading } from './bladeOffset'
 import { runDiagnostics, type Diagnostic, type DiagnosticsReport } from './diagnostics'
 import { transformPolylines, type Bounds, type Polyline } from './geometry'
 import { layoutJob, type Layout, type LayoutArea } from './layout'
@@ -19,7 +19,7 @@ export interface CutJob {
   readonly layout: Layout
   /** Enabled passes in cut order. */
   readonly passes: readonly CutPass[]
-  /** Laid-out paths in cut order, before blade compensation. */
+  /** Paths in cut order, before blade compensation. A pass may begin with an alignment cut. */
   readonly design: readonly Polyline[]
   /** Holder moves in cut order. */
   readonly toolpath: readonly Polyline[]
@@ -130,6 +130,8 @@ export function buildCutJob(
     }
   }
 
+  /** The blade offset of a pass that had no room for its alignment cut. */
+  let unaligned = 0
   const steps = settings.map((pass) => {
     const chosen = new Set(pass.layers)
     const lines = layout.polylines.filter((line) => chosen.has(layerOf(line)))
@@ -141,14 +143,40 @@ export function buildCutJob(
       })
     }
     const placed = pass.mirror && layout.bounds ? mirrorAbout(lines, layout.bounds) : lines
-    const design = orderPass(placed, recipe)
+    const ordered = orderPass(placed, recipe)
     const settings = { offsetMm: pass.bladeOffsetMm ?? baseOffset, overcutMm: blade.overcutMm }
     // Calibration tiles always use their own offset, or there would be nothing to compare.
-    const toolpath = design.map((line) =>
-      blade.compensate || line.bladeOffsetMm !== undefined ? compensatePolyline(line, settings) : line,
-    )
-    return { settings: pass, design, toolpath }
+    const offsetOf = (line: Polyline) =>
+      line.bladeOffsetMm ?? (blade.compensate ? settings.offsetMm : 0)
+    const largest = ordered.reduce((most, line) => Math.max(most, offsetOf(line)), 0)
+    const align =
+      blade.alignStart && largest > 0 && layout.bounds
+        ? alignmentCut(layout.bounds, largest, {
+            x: Math.max(0, -profile.origin.offsetMm.x),
+            y: Math.max(0, -profile.origin.offsetMm.y),
+          })
+        : null
+    if (blade.alignStart && largest > 0 && !align) unaligned = largest
+    let heading = align && endHeading(align)
+    const cuts = ordered.map((line) => {
+      if (!blade.compensate && line.bladeOffsetMm === undefined) return line
+      const cut = compensatePolyline(line, settings, heading)
+      if (blade.alignStart) heading = endHeading(cut) ?? heading
+      return cut
+    })
+    return {
+      settings: pass,
+      design: align ? [align, ...ordered] : ordered,
+      toolpath: align ? [align, ...cuts] : cuts,
+    }
   })
+  if (unaligned > 0) {
+    notes.push({
+      code: 'no-blade-alignment',
+      severity: 'warning',
+      message: `There is no room beside the job to point the blade first, so the first corner may not be clean. Move the job at least ${(unaligned + 0.5).toFixed(1)} mm from the origin.`,
+    })
+  }
 
   const design = steps.flatMap((step) => step.design)
   const toolpath = steps.flatMap((step) => step.toolpath)

@@ -4,6 +4,7 @@ import hpgl14InLed from '../../profiles/hpgl-14in-led-portable.json'
 import hpgl24InDesktop from '../../profiles/hpgl-24in-desktop-roll.json'
 import hpgl31InLaserUsb from '../../profiles/hpgl-31in-laser-usb.json'
 import hpglFlatbedPen from '../../profiles/hpgl-flatbed-pen.json'
+import type { Point } from '../core/geometry'
 import {
   machineProfileSchema,
   parseMachineProfile,
@@ -93,6 +94,80 @@ export function correctPointerOffset(
         x: correct(offsetMm.x, expected.x, measured.x),
         y: correct(offsetMm.y, expected.y, measured.y),
       },
+    },
+  })
+}
+
+/** How a test shape came out, seen from the front of the machine. The mirror comes first. */
+export interface SeenShape {
+  readonly mirrored: boolean
+  /** Clockwise. */
+  readonly turnDeg: 0 | 90 | 180 | 270
+}
+
+export const SEEN_SHAPES: readonly SeenShape[] = [false, true].flatMap((mirrored) =>
+  ([0, 90, 180, 270] as const).map((turnDeg) => ({ mirrored, turnDeg })),
+)
+
+/**
+ * Works out a machine's real axes from an upright shape cut with `profile`. That
+ * gives the direction each machine axis runs in, and so the corner it counts
+ * from. The new profile never needs to flip an axis. Corrections measured with
+ * the old axes move with their axis or are cleared.
+ */
+export function correctOrientation(profile: MachineProfile, seen: SeenShape): MachineProfile {
+  if (!seen.mirrored && seen.turnDeg === 0) return profile
+  const { axes, origin, hpgl } = profile
+
+  // Directions as seen from the front: x runs right and y runs towards the viewer.
+  const across: Point = { x: origin.corner.endsWith('right') ? -1 : 1, y: 0 }
+  const feed: Point = { x: 0, y: origin.corner.startsWith('front') ? -1 : 1 }
+  const asSeen = ({ x, y }: Point): Point => {
+    let p = { x: seen.mirrored ? -x : x, y }
+    for (let turned = 0; turned < seen.turnDeg; turned += 90) p = { x: -p.y, y: p.x }
+    return p
+  }
+  const direction = (layout: Point, inverted: boolean) => {
+    const { x, y } = asSeen(layout)
+    return inverted ? { x: -x, y: -y } : { x, y }
+  }
+  const machineX = direction(axes.swapXY ? feed : across, axes.invertX)
+  const machineY = direction(axes.swapXY ? across : feed, axes.invertY)
+
+  const swapXY = machineX.x === 0
+  const [sideways, lengthways] = swapXY ? [machineY, machineX] : [machineX, machineY]
+  const swapped = swapXY !== axes.swapXY
+  return parseMachineProfile({
+    ...profile,
+    axes: { swapXY, invertX: false, invertY: false },
+    origin: {
+      ...origin,
+      corner: `${lengthways.y < 0 ? 'front' : 'back'}-${sideways.x < 0 ? 'right' : 'left'}`,
+      offsetMm: { x: 0, y: 0 },
+    },
+    hpgl: swapped
+      ? { ...hpgl, scaleAcross: hpgl.scaleFeed, scaleFeed: hpgl.scaleAcross }
+      : hpgl,
+  })
+}
+
+/**
+ * Corrects the size of cuts from a measured one that was meant to be `expectedMm`
+ * both ways. Builds on the correction the measured cut was made with.
+ */
+export function correctSize(
+  profile: MachineProfile,
+  expectedMm: number,
+  measured: { readonly acrossMm: number; readonly feedMm: number },
+): MachineProfile {
+  const { hpgl } = profile
+  const correct = (scale: number, got: number) => Number(((scale * expectedMm) / got).toFixed(6))
+  return parseMachineProfile({
+    ...profile,
+    hpgl: {
+      ...hpgl,
+      scaleAcross: correct(hpgl.scaleAcross, measured.acrossMm),
+      scaleFeed: correct(hpgl.scaleFeed, measured.feedMm),
     },
   })
 }

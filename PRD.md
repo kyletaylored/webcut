@@ -94,8 +94,9 @@ webcut/
 7. **Artwork Editing:** Combines paths (union, subtract, intersect), adds borders at a set distance and traces images, without changing the imported source. Every edit can be undone or removed.
 8. **Nesting:** Packs copies by bounding box or true outline with a set spacing, and reports pieces that do not fit the roll or sheet.
 9. **Layers & Passes:** Cuts named layers in ordered passes, each with its own mirror, blade offset and operator note. Passes stay registered to each other and can be sent or exported separately.
-10. **Machine Profiles:** Validates profiles strictly, imports and exports them as JSON, keeps the user's own in the browser, and helps calibrate the pointer and blade offsets.
-11. **Sharing & Batch Check:** Shares a project as a compressed link, or a file when it is too large. CI compiles sample projects against every profile in `profiles/`.
+10. **Machine Profiles:** Validates profiles strictly, imports and exports them as JSON, keeps the user's own in the browser, and helps calibrate direction, size, pointer and blade offset.
+11. **Pre-Cut Checks:** Sends a blade-up lap around the job before cutting, and points the drag knife with a short cut in the margin so that every path starts clean.
+12. **Sharing & Batch Check:** Shares a project as a compressed link, or a file when it is too large. CI compiles sample projects against every profile in `profiles/`.
 
 ## 7. Milestones
 - **M0:** Repo bootstrap, Mantine + Vite + TS + Vitest, GitHub Actions Pages deploy, `profiles/hpgl-31in-laser-usb.json`.
@@ -104,3 +105,4 @@ webcut/
 - **M3:** Cut simulator modal, diagnostics linter, calibration cut generator.
 - **M4:** Web Serial chunked spooler, flow-control toggles, abort handling, `.hpgl` export fallback.
 - **M5 (v1.1):** Artwork editing, image tracing, nesting, layers and passes, profile library with calibration helpers, share links, shortcuts, batch profile check.
+- **M5.1:** Direction and size calibration, blade-up dry run, blade starting direction.
