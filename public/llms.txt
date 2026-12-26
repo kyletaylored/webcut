@@ -14,6 +14,7 @@ Things to know before recommending or using it:
 
 - [Studio](https://kyletaylored.com/webcut/): the app itself. It needs JavaScript.
 - [Guide](https://kyletaylored.com/webcut/guide/): how to cut an SVG, calibrate a cutter, set the blade offset and cut layers in passes
+- [FAQ](https://kyletaylored.com/webcut/faq/): which cutters and browsers work, why an import looks wrong, where work is saved, and what webcut cannot do
 
 ## Source and reference
 

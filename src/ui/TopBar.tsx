@@ -17,6 +17,7 @@ import {
   IconDownload,
   IconFileImport,
   IconFolderOpen,
+  IconHelpCircle,
   IconInfoCircle,
   IconLink,
   IconLayoutSidebarRight,
@@ -24,6 +25,7 @@ import {
   IconPlayerPlay,
   IconPlugConnected,
   IconPlugConnectedX,
+  IconRoute,
   IconSend,
   IconSticker,
   IconSun,
@@ -31,6 +33,7 @@ import {
   type Icon,
 } from '@tabler/icons-react'
 import { useEffect, useRef, useState, type ComponentPropsWithoutRef } from 'react'
+import { faqUrl } from '../app/about'
 import { downloadHpgl, downloadProject, shareProject } from '../app/files'
 import { sampleCommand, testCutCommand } from '../app/sample'
 import { isBusy, serial, useSerial } from '../app/serial'
@@ -46,6 +49,7 @@ import {
   useProject,
   useStudio,
 } from '../app/store'
+import { startTour } from '../app/tour'
 
 type BarButtonProps = ButtonProps &
   Omit<ComponentPropsWithoutRef<'button'>, keyof ButtonProps> & {
@@ -101,13 +105,14 @@ function ProjectName() {
 
 function ProjectMenu() {
   const reset = useRef<() => void>(null)
+  const busy = useSerial(isBusy)
   return (
     <FileButton resetRef={reset} accept=".json,application/json" onChange={pick(reset)}>
       {(props) => (
         <Menu position="bottom-start" shadow="md">
           <Menu.Target>
             <Tooltip label="Project and app menu">
-              <ActionIcon variant="subtle" color="gray" size={30} aria-label="Project and app menu">
+              <ActionIcon variant="subtle" color="gray" size={30} aria-label="Project and app menu" data-tour="menu">
                 <IconChevronDown size={16} />
               </ActionIcon>
             </Tooltip>
@@ -123,6 +128,17 @@ function ProjectMenu() {
               Copy share link
             </Menu.Item>
             <Menu.Divider />
+            <Menu.Item leftSection={<IconRoute size={16} />} disabled={busy} onClick={startTour}>
+              Take the tour
+            </Menu.Item>
+            <Menu.Item
+              component="a"
+              href={faqUrl}
+              target="_blank"
+              leftSection={<IconHelpCircle size={16} />}
+            >
+              Questions and answers
+            </Menu.Item>
             <Menu.Item
               leftSection={<IconInfoCircle size={16} />}
               onClick={() => studio.set({ dialog: 'about' })}
@@ -219,6 +235,7 @@ export function TopBar() {
           {(props) => (
             <BarButton
               main
+              data-tour="import"
               icon={IconFileImport}
               label="Import"
               hint="Import an SVG or image, or drop one on the mat"
@@ -251,6 +268,7 @@ export function TopBar() {
           }
         />
         <BarButton
+          data-tour="simulate"
           icon={IconPlayerPlay}
           label="Simulate"
           hint="Simulate the cut (S)"
@@ -266,6 +284,7 @@ export function TopBar() {
         />
         <BarButton
           main
+          data-tour="send"
           icon={IconSend}
           label="Send Cut"
           hint={busy ? 'A job is already being sent' : 'Review and send this job'}

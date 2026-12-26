@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vinyl Cutting Questions and Answers | webcut</title>
+    <meta
+      name="description"
+      content="Which vinyl cutters and browsers work with webcut, why an SVG imports at the wrong size, where your work is saved, and what webcut cannot do yet."
+    />
+    <link rel="canonical" href="https://kyletaylored.com/webcut/faq/" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="describedby" href="/llms.txt" type="text/markdown" />
+    <meta name="color-scheme" content="dark light" />
+    <meta property="og:type" content="article" />
+    <meta property="og:site_name" content="webcut" />
+    <meta property="og:url" content="https://kyletaylored.com/webcut/faq/" />
+    <meta property="og:title" content="Vinyl cutting questions and answers" />
+    <meta
+      property="og:description"
+      content="Which cutters and browsers work, why an import looks wrong, and where your work is saved."
+    />
+    <meta property="og:image" content="https://kyletaylored.com/webcut/social-card.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The webcut studio with six badges laid out on a vinyl roll" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="/src/ui/page.css" />
+  </head>
+  <body>
+    <header>
+      <strong>webcut</strong>
+      <a href="../">Open the studio</a>
+    </header>
+    <main>
+      <h1>Vinyl cutting questions and answers</h1>
+      <p>
+        Short answers about using webcut. For cutting a job from start to finish, or fixing a bad cut,
+        see <a href="../guide/">the guide</a>.
+      </p>
+
+      <h2 id="start">Getting started</h2>
+      <h3 id="cutters">Will it work with my cutter?</h3>
+      <p>
+        It should if the cutter accepts HPGL and shows up on your computer as a USB serial port. Look
+        for HPGL and a baud rate in the cutter's manual. Cutters that only listen to their maker's own
+        software will not work, and neither will ones connected only by Wi-Fi or Bluetooth.
+      </p>
+      <p>
+        webcut has been tested in software, but not yet on a real cutter, so there is no list of
+        models that are known to work.
+      </p>
+      <h3 id="browsers">Which browsers can I use?</h3>
+      <p>
+        Sending to a cutter needs a desktop browser with Web Serial. The label at the top right of the
+        studio says <strong>Unsupported Browser</strong> if yours does not have it. Importing, editing,
+        simulating and exporting work in any modern browser.
+      </p>
+      <h3 id="try">Can I try it without a cutter?</h3>
+      <p>
+        Yes. <a href="../">The studio</a> opens with a sample on the mat. Press
+        <strong>Simulate</strong> to watch it being cut. For a short tour, open the menu beside the
+        project name and choose <strong>Take the tour</strong>.
+      </p>
+      <h3 id="cost">Does it cost anything?</h3>
+      <p>No. There is no account and no paid version, and the source code is open under the MIT license.</p>
+
+      <h2 id="artwork">Artwork</h2>
+      <h3 id="formats">Which files can I import?</h3>
+      <p>
+        SVG, PNG, JPEG and WebP. An SVG is best, because its lines are already paths. For an image,
+        webcut traces the outer outline and adds a 2 mm border, which suits stickers. It needs a plain
+        or transparent background.
+      </p>
+      <h3 id="text">Why is the text missing from my SVG?</h3>
+      <p>
+        Text in an SVG depends on fonts that webcut does not have, so it is skipped. In your drawing
+        program, convert the text to paths or outlines, then import the file again.
+      </p>
+      <h3 id="size">Why did my artwork import at the wrong size?</h3>
+      <p>
+        An SVG measured in pixels, or with no units, is read at 96 pixels to the inch. Some drawing
+        programs use another number. Save the file with its size in millimetres or inches, or correct
+        <strong>Scale</strong> under Job.
+      </p>
+      <h3 id="strokes">Why is a thick line cut as one thin line?</h3>
+      <p>
+        webcut cuts along the path itself and ignores its stroke width. To cut out the thick line as a
+        shape, convert the stroke to a path in your drawing program first.
+      </p>
+      <h3 id="overlaps">Why do overlapping shapes cut through each other?</h3>
+      <p>
+        Every path is cut, even where another shape covers it. Shift-click the closed paths to select
+        them, then choose <strong>Combine paths</strong> and <strong>Union</strong>.
+      </p>
+
+      <h2 id="cutting">Cutting</h2>
+      <h3 id="first">What should I do before my first cut?</h3>
+      <p>
+        Use scrap material and work through <a href="../guide/#calibrate">the calibration tests</a>.
+        Before any job, <strong>Dry run</strong> in the Send Cut dialog moves the head around the edge
+        of the job with the blade up, so you can see where it will land.
+      </p>
+      <h3 id="force">Where do I set the cutting force and speed?</h3>
+      <p>
+        On the cutter. webcut only sends movements. Cut a small square and raise the force until the
+        vinyl peels away cleanly and the backing sheet is only lightly marked.
+      </p>
+      <h3 id="port">Why is my cutter not in the list of ports?</h3>
+      <p>
+        Check that it is switched on, that the cable carries data as well as power, and that no other
+        program is using it. Some cutters need a USB serial driver from their maker, and some systems
+        only let certain users open serial ports.
+      </p>
+      <h3 id="time">Will the job take as long as the simulator says?</h3>
+      <p>
+        Probably not. The simulator shows the exact order of the cuts, but it uses typical speeds and
+        not your cutter's own.
+      </p>
+      <h3 id="stop">Does Stop stop the blade straight away?</h3>
+      <p>
+        No. It ends the transfer and lifts the blade, but the cutter first finishes the moves it
+        already has. Use the cutter's own control in an emergency.
+      </p>
+
+      <h2 id="files">Your files</h2>
+      <h3 id="saving">Is my work saved automatically?</h3>
+      <p>
+        No. Closing or reloading the page clears the project. To keep it, choose
+        <strong>Save as .webcut.json</strong> in the menu beside the project name.
+      </p>
+      <h3 id="uploads">Is my artwork uploaded?</h3>
+      <p>
+        No. It is processed on your computer. A share link holds the whole project, so it only reaches
+        the people you give it to.
+      </p>
+      <h3 id="settings">Why are my machine settings missing on another computer?</h3>
+      <p>
+        Profiles and connection settings are stored in one browser, and clearing that browser's site
+        data removes them. Export your profile under <strong>Manage and calibrate</strong> to keep a
+        copy or move it.
+      </p>
+
+      <h2 id="limits">What it cannot do yet</h2>
+      <h3 id="missing">What is missing?</h3>
+      <ul>
+        <li>Typing text. Bring it in as paths.</li>
+        <li>Placing several files in one project.</li>
+        <li>Lining up cuts with something already printed, using registration marks.</li>
+        <li>Sending to a cutter over a network.</li>
+      </ul>
+      <h3 id="report">How do I report a problem or ask for something?</h3>
+      <p>
+        <a href="https://github.com/kyletaylored/webcut/issues">Open an issue</a> with the version from
+        the status bar and what you expected to happen. A saved project helps, but issues are public,
+        so only attach artwork that you are happy to share.
+      </p>
+    </main>
+    <footer>
+      MIT licensed. <a href="https://github.com/kyletaylored/webcut">Source code</a>,
+      <a href="https://github.com/kyletaylored/webcut/releases">release notes</a> and
+      <a href="https://github.com/kyletaylored/webcut/issues">problem reports</a>.
+    </footer>
+  </body>
+</html>

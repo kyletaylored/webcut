@@ -3,6 +3,7 @@ import { isTyping } from '../ui/typing'
 import { serial } from './serial'
 import { toggleSimulation } from './simulation'
 import { redoEdit, requestFit, studio, undoEdit } from './store'
+import { endTour, tour } from './tour'
 
 export type Shortcut = 'undo' | 'redo' | 'fit-job' | 'fit-mat' | 'simulate' | 'escape'
 
@@ -36,7 +37,8 @@ function onKeyDown(event: KeyboardEvent): void {
       event.preventDefault()
       // Stopping twice forces the port shut with the blade down. Only the button does that.
       serial.stop()
-    } else studio.set({ selection: [] })
+    } else if (tour.get().step !== null) endTour()
+    else studio.set({ selection: [] })
     return
   }
   if (isTyping(event.target)) return

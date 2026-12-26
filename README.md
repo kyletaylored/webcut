@@ -9,7 +9,8 @@ machine. Make a test cut on scrap material first. See [PRD.md](PRD.md) for the
 plan.
 
 [Open the studio](https://kyletaylored.com/webcut/) or
-[read the guide](https://kyletaylored.com/webcut/guide/).
+[read the guide](https://kyletaylored.com/webcut/guide/). There are also
+[questions and answers](https://kyletaylored.com/webcut/faq/).
 
 ## What it does
 
@@ -85,7 +86,7 @@ instead. Your own machine profiles are not part of the link.
 | F | Fit the job in view |
 | Shift + F | Fit the full roll width |
 | S | Start or leave the simulation |
-| Esc | Stop the transfer, or clear the selection |
+| Esc | Stop the transfer, close the tour, or clear the selection |
 
 ## Development
 
@@ -137,13 +138,17 @@ path: `npm run check:profiles -- my-cutter.json`.
 
 ## Pages and search
 
-The build has two pages: the studio, and a guide in `guide/index.html` that is
-plain HTML, because many crawlers and AI assistants do not run scripts. When you
-add a page or change what webcut can do, update these with it:
+The build has the studio, a guide in `guide/index.html` and answers to common
+questions in `faq/index.html`. Those two are plain HTML styled by
+`src/ui/page.css`, because many crawlers and AI assistants do not run scripts.
+When you add a page or change what webcut can do, update these with it:
 
 - the title, description and canonical address in the page's own `<head>`
 - `public/sitemap.xml`, which lists every page
 - `public/llms.txt`, a short summary for AI assistants
+
+The tour for new users is in `src/app/tour.ts`. Each step points at the element
+with that `data-tour` name, so keep the attribute when you move a control.
 
 Tests check that they agree. `robots.txt` only works at the root of a domain, so
 it cannot be set from this repository.

@@ -60,9 +60,9 @@ export interface MachineSettings {
 
 const SETTINGS_KEY = 'webcut.machine-settings.v1'
 
-type TextStorage = Pick<Storage, 'getItem' | 'setItem'>
+export type TextStorage = Pick<Storage, 'getItem' | 'setItem'>
 
-function browserStorage(): TextStorage | null {
+export function browserStorage(): TextStorage | null {
   try {
     return typeof window === 'undefined' ? null : window.localStorage
   } catch {

@@ -6,8 +6,8 @@ export default defineConfig({
   plugins: [react()],
   build: {
     rolldownOptions: {
-      // The studio, and a guide that can be read without running any script.
-      input: ['index.html', 'guide/index.html'],
+      // The studio, and pages that can be read without running any script.
+      input: ['index.html', 'guide/index.html', 'faq/index.html'],
     },
   },
   test: {

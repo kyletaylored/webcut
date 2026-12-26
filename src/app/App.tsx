@@ -12,6 +12,7 @@ import { SerialConnectDialog } from '../ui/SerialConnectDialog'
 import { LogPanel, StatusBar } from '../ui/StatusBar'
 import { ToolRail } from '../ui/ToolRail'
 import { TopBar } from '../ui/TopBar'
+import { Tour, TourOffer } from '../ui/Tour'
 import { TransmitBar } from '../ui/TransmitBar'
 import { isBusy, useSerial } from './serial'
 import { isShareHash, readShareHash } from './shareUrl'
@@ -116,15 +117,16 @@ export function App() {
       <AppShell.Header className="shell-section">
         <TopBar />
       </AppShell.Header>
-      <AppShell.Navbar className="shell-section">
+      <AppShell.Navbar className="shell-section" data-tour="tools">
         <ToolRail />
       </AppShell.Navbar>
       <AppShell.Main>
-        <div className={logOpen ? 'stage log-open' : 'stage'}>
+        <div className={logOpen ? 'stage log-open' : 'stage'} data-tour="mat">
           <MatViewport />
           <div className="stage-dock">
             <TransmitBar />
             {simulating && <CutSimulatorBar />}
+            <TourOffer />
           </div>
           {logOpen && <LogPanel />}
           {dragging && (
@@ -134,7 +136,7 @@ export function App() {
           )}
         </div>
       </AppShell.Main>
-      <AppShell.Aside className="shell-section">
+      <AppShell.Aside className="shell-section" data-tour="inspector">
         <InspectorDrawer />
       </AppShell.Aside>
       <AppShell.Footer className="shell-section">
@@ -144,6 +146,7 @@ export function App() {
       <SendCutDialog />
       <ProfileManagerModal />
       <AboutDialog />
+      <Tour />
       <Notices />
     </AppShell>
   )

@@ -26,104 +26,7 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="The webcut studio with six badges laid out on a vinyl roll" />
     <meta name="twitter:card" content="summary_large_image" />
-    <style>
-      :root {
-        --page: #fbfcfc;
-        --text: #26302f;
-        --muted: #5a656b;
-        --line: #d3d9dc;
-        --link: #0b6672;
-        --panel: #eef2f3;
-      }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --page: #101416;
-          --text: #d5dadd;
-          --muted: #8d979d;
-          --line: #2c3439;
-          --link: #74e2ee;
-          --panel: #1a2024;
-        }
-      }
-      * {
-        box-sizing: border-box;
-      }
-      body {
-        margin: 0;
-        background: var(--page);
-        color: var(--text);
-        font: 1.0625rem/1.65 system-ui, -apple-system, 'Segoe UI', sans-serif;
-      }
-      header,
-      main,
-      footer {
-        max-width: 46rem;
-        margin: 0 auto;
-        padding: 0 1.25rem;
-      }
-      header {
-        display: flex;
-        justify-content: space-between;
-        padding-top: 1.25rem;
-      }
-      header strong {
-        letter-spacing: -0.02em;
-      }
-      h1 {
-        margin: 2.5rem 0 1rem;
-        font-size: clamp(1.75rem, 5vw, 2.4rem);
-        line-height: 1.2;
-        letter-spacing: -0.02em;
-      }
-      h2 {
-        margin: 2.75rem 0 0.5rem;
-        font-size: 1.4rem;
-        line-height: 1.3;
-      }
-      a {
-        color: var(--link);
-      }
-      li {
-        margin: 0.4rem 0;
-      }
-      img {
-        display: block;
-        width: 100%;
-        height: auto;
-        margin: 1.75rem 0;
-        border: 1px solid var(--line);
-        border-radius: 8px;
-      }
-      .note {
-        padding: 0.75rem 1rem;
-        background: var(--panel);
-        border-radius: 8px;
-      }
-      .scroll {
-        overflow-x: auto;
-      }
-      table {
-        width: 100%;
-        border-collapse: collapse;
-      }
-      th,
-      td {
-        padding: 0.5rem 0.75rem 0.5rem 0;
-        border-bottom: 1px solid var(--line);
-        text-align: left;
-        vertical-align: top;
-      }
-      code {
-        font: 0.9em ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
-      }
-      footer {
-        margin-top: 3rem;
-        padding-top: 1.25rem;
-        padding-bottom: 3rem;
-        border-top: 1px solid var(--line);
-        color: var(--muted);
-      }
-    </style>
+    <link rel="stylesheet" href="/src/ui/page.css" />
   </head>
   <body>
     <header>
@@ -255,6 +158,8 @@
           the transfer, but the cutter still finishes moves it has already received.
         </li>
       </ul>
+
+      <p>The <a href="../faq/">questions and answers</a> cover more, such as files that import wrongly.</p>
 
       <h2 id="files">Your files and privacy</h2>
       <p>
