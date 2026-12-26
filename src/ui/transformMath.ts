@@ -10,7 +10,7 @@ const round = (value: number, places: number) => {
 }
 
 /** The machine cannot reach past its origin, so placement stops at zero. */
-function place(recipe: CutRecipe, dx: number, dy: number): CutRecipe {
+export function place(recipe: CutRecipe, dx: number, dy: number): CutRecipe {
   return patchRecipe(recipe, {
     placement: {
       xMm: Math.max(0, round(recipe.placement.xMm + dx, 2)),

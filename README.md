@@ -64,6 +64,18 @@ The mat is seen from the front of the machine, with the origin in the corner set
 by the machine profile. X is the distance across the roll from that corner, and Y
 is the distance along the feed.
 
+### Editing artwork
+
+Added shapes, outlines and combined paths are listed under **Edit**, newest on
+top, over the imported file, which never changes. Unfold an entry for its
+settings, or drag, resize and turn a shape on the mat. A shape that a later edit
+used up can still be selected in the list and moved. Right-click the mat for the
+same tools.
+
+**Show one copy** hides the other copies and the weeding lines while you work.
+It only changes the view: the job, its export and its HPGL stay the same. The
+rulers then measure from the middle of the artwork.
+
 ### Cutting in passes
 
 Every pass is measured from the same origin, so leave the origin alone between
@@ -86,7 +98,10 @@ instead. Your own machine profiles are not part of the link.
 | F | Fit the job in view |
 | Shift + F | Fit the full roll width |
 | S | Start or leave the simulation |
-| Esc | Stop the transfer, close the tour, or clear the selection |
+| I | Show one copy to edit, or go back to the whole job |
+| Arrows | Move the selected shape, or the job, by 1 mm. With Shift, 10 mm |
+| Delete | Remove the selected edits |
+| Esc | Stop the transfer, close the tour, clear the selection, or leave the one-copy view |
 
 ## Development
 

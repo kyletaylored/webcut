@@ -1,6 +1,6 @@
 /** The new user tour: its steps, and whether this browser has been offered it. */
 import { createStore, useStore } from './createStore'
-import { browserStorage, studio, type StudioState, type TextStorage } from './store'
+import { browserStorage, inspectorCoversMat, studio, type StudioState, type TextStorage } from './store'
 
 export interface TourStep {
   /** The `data-tour` name of the part of the studio this step is about. */
@@ -26,6 +26,12 @@ export const TOUR_STEPS: readonly TourStep[] = [
     target: 'tools',
     title: 'Repeat, mirror and weed',
     text: 'Make copies, mirror the job for heat-transfer vinyl, and add a weeding box so that the waste peels away easily. Point at a tool to see its name.',
+  },
+  {
+    target: 'inspector',
+    title: 'Add to your artwork',
+    text: 'Shapes and outlines you add are listed here, newest on top, with their settings folded inside. Drag a shape on the mat to move or resize it, or right-click the mat for more. Show one copy hides the rest while you work.',
+    tab: 'edit',
   },
   {
     target: 'inspector',
@@ -83,10 +89,6 @@ export function useTour<S>(select: (state: TourState) => S): S {
 
 /** The inspector as it was before the tour, to put back afterwards. */
 let before: Pick<StudioState, 'inspectorOpen' | 'inspectorTab'> | null = null
-
-/** At this width and below, the inspector covers the mat. Matches the shell's breakpoint. */
-const inspectorCoversMat = () =>
-  typeof window !== 'undefined' && window.matchMedia('(max-width: 48em)').matches
 
 /** Goes to a step, or ends the tour when there is no such step. */
 export function showTourStep(index: number): void {

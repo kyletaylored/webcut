@@ -1,7 +1,7 @@
 /** Applies the recipe's edits and layers to source artwork, which stays as imported. */
 import { combinePaths, outlinePaths } from './booleanOps'
 import { flattenEllipse } from './flatten'
-import { computeBounds, IDENTITY, type Point, type Polyline } from './geometry'
+import { applyMatrix, computeBounds, IDENTITY, rotation, type Point, type Polyline } from './geometry'
 import type { ArtworkEdit, CutRecipe } from './recipe'
 
 export interface PreparedArtwork {
@@ -10,13 +10,19 @@ export interface PreparedArtwork {
   readonly warnings: readonly string[]
 }
 
-type ShapeEdit = Extract<ArtworkEdit, { type: 'shape' }>
+export type ShapeEdit = Extract<ArtworkEdit, { type: 'shape' }>
+
+/** The point that added shapes are measured from. */
+export function artworkMiddle(source: readonly Polyline[]): Point {
+  const box = computeBounds(source)
+  return box ? { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 } : { x: 0, y: 0 }
+}
 
 /**
  * Artwork x runs left and y runs up when it reads upright. Sizes are for the
  * finished cut, so `scale` is what the artwork will be scaled by afterwards.
  */
-function drawShape(
+export function drawShape(
   edit: ShapeEdit,
   middle: Point,
   scale: { readonly scaleX: number; readonly scaleY: number },
@@ -43,7 +49,14 @@ function drawShape(
       } else points.push(at)
     })
   }
-  return { points, closed: true, role: 'artwork' }
+  if (edit.rotateDeg === 0) return { points, closed: true, role: 'artwork' }
+  // Turn it at its finished size, or uneven scaling would skew it.
+  const turn = rotation(edit.rotateDeg)
+  const turned = points.map((p) => {
+    const q = applyMatrix(turn, { x: (p.x - center.x) * scaleX, y: (p.y - center.y) * scaleY })
+    return { x: center.x + q.x / scaleX, y: center.y + q.y / scaleY }
+  })
+  return { points: turned, closed: true, role: 'artwork' }
 }
 
 const EDIT_NAMES = { boolean: 'Combine', outline: 'Outline', shape: 'Shape' } as const
@@ -53,10 +66,7 @@ export function prepareArtwork(
   recipe: Pick<CutRecipe, 'edits' | 'layers' | 'import' | 'transform'>,
 ): PreparedArtwork {
   const warnings: string[] = []
-  const box = computeBounds(source)
-  const middle = box
-    ? { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 }
-    : { x: 0, y: 0 }
+  const middle = artworkMiddle(source)
   // Edits run before scaling, so undo the scale for sizes meant for the finished cut.
   const scale = Math.sqrt(recipe.transform.scaleX * recipe.transform.scaleY)
   const tolerance = recipe.import.chordToleranceMm / scale

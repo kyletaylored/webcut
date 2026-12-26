@@ -2,6 +2,7 @@
 import {
   applyCommand,
   createHistory,
+  patchRecipe,
   redo,
   runCommand,
   undo,
@@ -15,6 +16,7 @@ import {
   updateEdit as updateEditPatch,
   type NewEdit,
 } from '../core/authoring'
+import type { ShapeEdit } from '../core/edits'
 import type { BooleanOp } from '../core/booleanOps'
 import { estimateStreamSeconds } from '../core/diagnostics'
 import { computeBounds } from '../core/geometry'
@@ -182,6 +184,10 @@ export interface StudioState {
   readonly profiles: readonly MachineProfile[]
   /** Ids of the selected paths. The first is the base when combining them. */
   readonly selection: readonly string[]
+  /** Edits whose settings are unfolded in the inspector. */
+  readonly openEdits: readonly string[]
+  /** Shows one copy on its own to edit. Only the view changes, never the job. */
+  readonly isolated: boolean
   readonly transformTool: boolean
   readonly showTravel: boolean
   readonly showOrder: boolean
@@ -206,6 +212,8 @@ function initialState(): StudioState {
     settings: loadSettings(findProfile(defaultProfile.id, profiles)!),
     profiles,
     selection: [],
+    openEdits: [],
+    isolated: false,
     transformTool: true,
     showTravel: true,
     showOrder: false,
@@ -258,12 +266,17 @@ const editedFor = memoLast(
     }),
 )
 
+/** The imported artwork, before any edits. */
+export function selectSource({ source, recipe }: Project): Artwork {
+  return sourceFor(source, recipe.import.chordToleranceMm)
+}
+
 /** The project's artwork with its edits applied. */
-export function selectArtwork({ source, recipe }: Project): Artwork {
+export function selectArtwork(project: Project): Artwork {
+  const { recipe } = project
   const { chordToleranceMm } = recipe.import
   const { scaleX, scaleY } = recipe.transform
-  const loaded = sourceFor(source, chordToleranceMm)
-  return editedFor(loaded, recipe.edits, recipe.layers, chordToleranceMm, scaleX, scaleY)
+  return editedFor(selectSource(project), recipe.edits, recipe.layers, chordToleranceMm, scaleX, scaleY)
 }
 
 export function selectProfile(project: Project): MachineProfile {
@@ -344,6 +357,7 @@ export function selectJob(project: Project): StudioJob {
 }
 
 export const useProject = () => useStudio((s) => s.history.present)
+export const useSource = () => useStudio((s) => selectSource(s.history.present))
 export const useArtwork = () => useStudio((s) => selectArtwork(s.history.present))
 export const useJob = () => useStudio((s) => selectJob(s.history.present))
 export const useProfile = () => useStudio((s) => selectProfile(s.history.present))
@@ -401,7 +415,8 @@ export function dispatch(command: Command, mergeKey = ''): boolean {
       throw new Error('That is too much detail for one job. Use fewer copies or simpler artwork.')
     }
     lastEdit = { key: mergeKey, at: now }
-    studio.set({ history: next, ...(command.type === 'load-artwork' ? { selection: [] } : {}) })
+    const fresh = command.type === 'load-artwork' || command.type === 'open-project'
+    studio.set({ history: next, ...(fresh ? { selection: [], openEdits: [], isolated: false } : {}) })
     reloadSettings(history.present, next.present)
     return true
   } catch (error) {
@@ -512,11 +527,36 @@ export function pickPath(id: string | null, toggle: boolean): void {
   }
 }
 
+/** The selected shape, even when a later edit has used it up and it is no longer cut itself. */
+export function selectShape({ selection, history }: StudioState): ShapeEdit | null {
+  if (selection.length !== 1) return null
+  const edit = history.present.recipe.edits.find(({ id }) => id === selection[0])
+  return edit?.type === 'shape' ? edit : null
+}
+
+/** At this width and below, the inspector covers the mat. Matches the shell's breakpoint. */
+export const inspectorCoversMat = () =>
+  typeof window !== 'undefined' && window.matchMedia('(max-width: 48em)').matches
+
+/** Selects an edit and unfolds its settings in the inspector. */
+export function showEdit(id: string): void {
+  studio.set({ selection: [id], openEdits: [id], inspectorOpen: true, inspectorTab: 'edit' })
+}
+
+export function selectAll(): void {
+  const { polylines } = selectArtwork(studio.get().history.present)
+  studio.set({ selection: [...new Set(polylines.flatMap((line) => line.id ?? []))] })
+}
+
 function applyNewEdit(label: string, edit: NewEdit): boolean {
   const { id, patch } = addEdit(studio.get().history.present.recipe, edit)
-  const applied = editRecipe(label, patch)
-  if (applied) studio.set({ selection: [id] })
-  return applied
+  if (!editRecipe(label, patch)) return false
+  if (inspectorCoversMat()) {
+    // Opening the inspector would hide what was just added.
+    studio.set({ selection: [id], openEdits: [id], inspectorTab: 'edit' })
+    notify('info', 'Added to your edits', 'Its settings are in the inspector, under Edit.')
+  } else showEdit(id)
+  return true
 }
 
 /** Combines the selected paths into one shape. The first one picked is the base. */
@@ -531,16 +571,25 @@ export function outlineSelection(offsetMm = 2): boolean {
   return applyNewEdit('outline', { type: 'outline', paths, offsetMm, keep: true })
 }
 
-export function addShape(shape: 'ellipse' | 'rect'): boolean {
+type ShapePlace = Pick<ShapeEdit, 'rightMm' | 'upMm'>
+
+/** Adds a shape in the middle of the artwork, or at a place measured from it. */
+export function addShape(shape: ShapeEdit['shape'], at: ShapePlace = { rightMm: 0, upMm: 0 }): boolean {
   return applyNewEdit(shape === 'ellipse' ? 'add circle' : 'add rectangle', {
     type: 'shape',
     shape,
-    rightMm: 0,
-    upMm: 0,
+    ...at,
     widthMm: 10,
     heightMm: 10,
     cornerMm: 0,
+    rotateDeg: 0,
   })
+}
+
+/** Adds the same shape again, a little to the side so that both can be seen. */
+export function duplicateShape({ id: _, ...shape }: ShapeEdit): boolean {
+  const { rightMm, upMm } = shape
+  return applyNewEdit('duplicate shape', { ...shape, rightMm: rightMm + 5, upMm: upMm - 5 })
 }
 
 export function changeEdit(edit: ArtworkEdit, mergeKey: string): boolean {
@@ -550,6 +599,24 @@ export function changeEdit(edit: ArtworkEdit, mergeKey: string): boolean {
 
 export function removeEdit(id: string): boolean {
   return editRecipe('remove edit', removeEditPatch(studio.get().history.present.recipe, id))
+}
+
+/** Removes the selected edits in one step. Imported paths stay, since the source never changes. */
+export function removeSelectedEdits(): boolean {
+  const { selection, history } = studio.get()
+  const { recipe } = history.present
+  const doomed = recipe.edits.filter(({ id }) => selection.includes(id))
+  if (doomed.length === 0) return false
+  const { edits, layers } = doomed.reduce(
+    (left, { id }) => patchRecipe(left, removeEditPatch(left, id)),
+    recipe,
+  )
+  return editRecipe('remove edit', { edits, layers })
+}
+
+/** Shows one copy on its own, or goes back to the whole job. */
+export function setIsolated(isolated: boolean): void {
+  studio.set(isolated ? { isolated, transformTool: true, simulating: false } : { isolated })
 }
 
 /**

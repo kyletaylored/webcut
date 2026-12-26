@@ -19,7 +19,8 @@ export function usePlayback<S>(select: (state: Playback) => S): S {
 export function toggleSimulation(): void {
   const simulating = !studio.get().simulating
   playback.set({ seconds: 0, playing: simulating })
-  studio.set({ simulating })
+  // The simulator plays the whole job, so show all of it.
+  studio.set({ simulating, ...(simulating ? { isolated: false } : {}) })
 }
 
 /** Mat position under the pointer, for the status bar. */

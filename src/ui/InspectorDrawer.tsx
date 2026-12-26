@@ -57,6 +57,7 @@ export function InspectorDrawer() {
   const tab = useStudio((s) => s.inspectorTab)
   const { report } = useJob()
   const problems = report.diagnostics.length
+  const edits = useProject().recipe.edits.length
   return (
     <Tabs
       value={tab}
@@ -68,7 +69,18 @@ export function InspectorDrawer() {
     >
       <Tabs.List grow className="inspector-tabs">
         <Tabs.Tab value="job">Job</Tabs.Tab>
-        <Tabs.Tab value="edit">Edit</Tabs.Tab>
+        <Tabs.Tab
+          value="edit"
+          rightSection={
+            edits > 0 && (
+              <Text span size="xs" className="mono" c="dimmed" aria-label={plural(edits, 'edit')}>
+                {edits}
+              </Text>
+            )
+          }
+        >
+          Edit
+        </Tabs.Tab>
         <Tabs.Tab value="passes">Passes</Tabs.Tab>
         <Tabs.Tab value="recipe">Recipe</Tabs.Tab>
         <Tabs.Tab
