@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { faqUrl, guideUrl } from '../app/about'
 import { isBusy, useSerial } from '../app/serial'
 import { useStudio } from '../app/store'
-import { declineTour, endTour, showTourStep, startTour, TOUR_STEPS, useTour } from '../app/tour'
+import { declineTour, endTour, showsTourStep, showTourStep, startTour, TOUR_STEPS, useTour } from '../app/tour'
 import { placeCard, type Box } from './tourPlacement'
 
 /** Offers the tour once, without covering anything. */
@@ -57,7 +57,12 @@ function measure(target: string, card: HTMLElement): Layout {
 }
 
 function TourCard({ index }: { index: number }) {
-  const { target, title, text } = TOUR_STEPS[index]!
+  const step = TOUR_STEPS[index]!
+  // Pointing at a page that is no longer open would only confuse.
+  const away = useStudio((s) => !showsTourStep(index, s))
+  const target = away ? 'mat' : step.target
+  const title = away ? 'The tour is waiting' : step.title
+  const text = away ? 'You opened something else. Look around, then pick up where you left off.' : step.text
   const last = index === TOUR_STEPS.length - 1
   const card = useRef<HTMLDivElement>(null)
   const next = useRef<HTMLButtonElement>(null)
@@ -89,7 +94,7 @@ function TourCard({ index }: { index: number }) {
 
   return (
     <>
-      {layout?.ring && <div className="tour-ring" style={layout.ring} />}
+      {!away && layout?.ring && <div className="tour-ring" style={layout.ring} />}
       <Paper
         ref={card}
         className="tour-card"
@@ -109,7 +114,7 @@ function TourCard({ index }: { index: number }) {
           </Text>
           <Text size="sm">{text}</Text>
         </div>
-        {last && (
+        {last && !away && (
           <Text size="sm" mt="xs">
             More help: <Anchor inherit href={guideUrl} target="_blank">Guide</Anchor> and{' '}
             <Anchor inherit href={faqUrl} target="_blank">FAQ</Anchor>. This tour stays in the menu
@@ -117,13 +122,13 @@ function TourCard({ index }: { index: number }) {
           </Text>
         )}
         <Group justify="flex-end" gap="xs" mt="md">
-          {index > 0 && (
+          {index > 0 && !away && (
             <Button size="xs" variant="default" onClick={() => showTourStep(index - 1)}>
               Back
             </Button>
           )}
-          <Button ref={next} size="xs" onClick={() => showTourStep(index + 1)}>
-            {last ? 'Done' : 'Next'}
+          <Button ref={next} size="xs" onClick={() => showTourStep(away ? index : index + 1)}>
+            {away ? 'Back to the tour' : last ? 'Done' : 'Next'}
           </Button>
         </Group>
         <CloseButton className="tour-close" size="sm" aria-label="End the tour" onClick={endTour} />

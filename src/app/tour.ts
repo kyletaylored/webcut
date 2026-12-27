@@ -1,13 +1,13 @@
 /** The new user tour: its steps, and whether this browser has been offered it. */
 import { createStore, useStore } from './createStore'
-import { browserStorage, inspectorCoversMat, studio, type StudioState, type TextStorage } from './store'
+import { browserStorage, inspectorCoversMat, requestFit, studio, type StudioState, type TextStorage } from './store'
 
 export interface TourStep {
   /** The `data-tour` name of the part of the studio this step is about. */
   readonly target: string
   readonly title: string
   readonly text: string
-  /** Inspector tab to open. Other steps close an inspector that covers the mat. */
+  /** Inspector tab this step is about. The others show the Job tab, or close an inspector that covers the mat. */
   readonly tab?: StudioState['inspectorTab']
 }
 
@@ -102,12 +102,22 @@ export function showTourStep(index: number): void {
     before = { inspectorOpen, inspectorTab }
   }
   if (step.tab) studio.set({ inspectorOpen: true, inspectorTab: step.tab })
-  else if (inspectorCoversMat()) studio.set({ inspectorOpen: false })
+  else studio.set({ inspectorTab: 'job', ...(inspectorCoversMat() ? { inspectorOpen: false } : {}) })
   tour.set({ step: index })
 }
 
+/** Whether the studio still shows what a step describes. People can click around during the tour. */
+export function showsTourStep(index: number, state: StudioState = studio.get()): boolean {
+  const tab = TOUR_STEPS[index]?.tab
+  if (tab) return state.inspectorOpen && state.inspectorTab === tab
+  return !(state.inspectorOpen && inspectorCoversMat())
+}
+
+/** Starts from the same view wherever it is chosen, because the first steps describe the whole roll. */
 export function startTour(): void {
   declineTour()
+  studio.set({ dialog: null, simulating: false, isolated: false, logOpen: false })
+  requestFit('mat')
   showTourStep(0)
 }
 
@@ -117,7 +127,9 @@ export function declineTour(): void {
 }
 
 export function endTour(): void {
-  if (before) studio.set(before)
+  const { step } = tour.get()
+  // Someone who has gone elsewhere wants to stay there.
+  if (before && step !== null && showsTourStep(step)) studio.set(before)
   before = null
   tour.set({ step: null })
 }

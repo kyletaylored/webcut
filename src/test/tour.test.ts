@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { studio } from '../app/store'
-import { declineTour, endTour, showTourStep, startTour, tour, TOUR_STEPS, wasOffered } from '../app/tour'
+import { declineTour, endTour, showsTourStep, showTourStep, startTour, tour, TOUR_STEPS, wasOffered } from '../app/tour'
 import { placeCard } from '../ui/tourPlacement'
 
 const sources = import.meta.glob<string>(['/src/app/App.tsx', '/src/ui/TopBar.tsx'], {
@@ -33,6 +33,29 @@ describe('tour', () => {
     expect(studio.get()).toMatchObject({ inspectorOpen: true, inspectorTab: 'diagnostics' })
     endTour()
     expect(studio.get()).toMatchObject({ inspectorOpen: false, inspectorTab: 'passes' })
+  })
+
+  it('starts from the same view, wherever it is chosen', () => {
+    studio.set({ inspectorOpen: true, inspectorTab: 'recipe', simulating: true, logOpen: true, isolated: true })
+    startTour()
+    expect(studio.get()).toMatchObject({
+      inspectorTab: 'job',
+      simulating: false,
+      logOpen: false,
+      isolated: false,
+    })
+  })
+
+  it('notices when someone opens something else, and leaves them there at the end', () => {
+    studio.set({ inspectorOpen: true, inspectorTab: 'job' })
+    startTour()
+    const edit = TOUR_STEPS.findIndex((step) => step.tab === 'edit')
+    showTourStep(edit)
+    expect(showsTourStep(edit)).toBe(true)
+    studio.set({ inspectorTab: 'recipe' })
+    expect(showsTourStep(edit)).toBe(false)
+    endTour()
+    expect(studio.get().inspectorTab).toBe('recipe')
   })
 
   it('can be declined without starting', () => {

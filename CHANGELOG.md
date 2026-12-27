@@ -8,6 +8,10 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The tour starts from the same view wherever you choose it, and waits for you if you open something else along the way, so it no longer points at the wrong place
+
 ## [0.3.0] - 2026-12-26
 
 ### Added
