@@ -1,6 +1,6 @@
 {
   "name": "webcut",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "Zero-backend, browser-native HPGL vinyl cutting studio",
   "license": "MIT",

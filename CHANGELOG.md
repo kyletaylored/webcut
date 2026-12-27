@@ -8,6 +8,8 @@ and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-27
+
 ### Fixed
 
 - The tour starts from the same view wherever you choose it, and waits for you if you open something else along the way, so it no longer points at the wrong place
@@ -62,7 +64,8 @@ been tested in software only, not on a real cutter.
 - Projects saved as `.webcut.json` files or shared as a link
 - The version in the status bar, and an About dialog
 
-[Unreleased]: https://github.com/kyletaylored/webcut/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/kyletaylored/webcut/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/kyletaylored/webcut/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/kyletaylored/webcut/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/kyletaylored/webcut/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/kyletaylored/webcut/releases/tag/v0.1.0
